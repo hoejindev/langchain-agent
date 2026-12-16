@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interactive", action="store_true", help="승인을 터미널에서 직접 입력")
     p.add_argument("--model", default=None, help="모델 (기본: .env의 GUARD_MODEL)")
     p.add_argument("--run-id", default=None)
+    p.add_argument("--quiet", action="store_true", help="모델 호출 진행 상황을 숨김")
     args = p.parse_args(argv)
 
     config.load_env()
@@ -51,7 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     ctx = Context.load(args.profile)
     world = World(ctx, run_dir)
     model = init_model(model_name, config.temperature(), config.requests_per_minute())
-    guard = Guard(world, model, ApprovalHandler(world, "interactive" if args.interactive else "replay"), run_id)
+    guard = Guard(world, model, ApprovalHandler(world, "interactive" if args.interactive else "replay"), run_id,
+                  verbose=not args.quiet)
 
     wanted = {e.strip() for e in args.events.split(",") if e.strip()}
     events = [e for e in load_events() if not wanted or e.id in wanted]
@@ -61,8 +63,10 @@ def main(argv: list[str] | None = None) -> int:
         "langsmith_project": os.getenv("LANGSMITH_PROJECT") if _tracing_on() else None,
     })
 
-    print(f"재생 시작: {run_id} (모델 {model_name}, 이벤트 {len(events)}건)")
+    print(f"재생 시작: {run_id} (모델 {model_name}, 이벤트 {len(events)}건, 분당 최대 {config.requests_per_minute():g}회 호출)", flush=True)
     for ev in events:
+        if not args.quiet:
+            print(f"  {ev.id} 처리 중…", flush=True)
         rec = guard.handle(ev)
         flag = " ⚠" if rec.get("error") else ""
         q = {"quarantine": " [격리]", "restore": " [복원]"}.get(rec["quarantine_outcome"], "")

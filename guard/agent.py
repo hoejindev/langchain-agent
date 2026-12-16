@@ -11,6 +11,7 @@ from typing import Any
 
 from deepagents import create_deep_agent
 from langchain.agents.structured_output import ToolStrategy
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
@@ -33,7 +34,34 @@ def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0) -> BaseCha
     from langchain_core.rate_limiters import InMemoryRateLimiter
 
     limiter = InMemoryRateLimiter(requests_per_second=rpm / 60.0, check_every_n_seconds=0.2, max_bucket_size=1)
-    return init_chat_model(name, temperature=temperature, rate_limiter=limiter, max_retries=6)
+    return init_chat_model(name, temperature=temperature, rate_limiter=limiter, max_retries=6, timeout=120)
+
+
+class Progress(BaseCallbackHandler):
+    """모델을 부를 때마다 터미널에 한 줄씩 보여 준다. 오래 걸려도 멈춘 게 아닌지 알 수 있게."""
+
+    def __init__(self, event_id: str):
+        self.event_id = event_id
+        self.calls = 0
+        self.t0 = time.time()
+
+    def _say(self, msg: str) -> None:
+        print(f"    {self.event_id} +{time.time() - self.t0:5.1f}s  {msg}", flush=True)
+
+    def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
+        self.calls += 1
+        self._say(f"모델 호출 {self.calls}번째 (호출 제한 때문에 잠시 기다릴 수 있음)")
+
+    def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        try:
+            msg = response.generations[0][0].message
+            names = [c["name"] for c in getattr(msg, "tool_calls", [])]
+        except Exception:  # noqa: BLE001
+            names = []
+        self._say("→ " + (", ".join(names) if names else "도구 호출 없음"))
+
+    def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
+        self._say(f"모델 오류: {type(error).__name__}: {str(error)[:300]}")
 
 
 def _describe(tool_call: dict, state: Any, runtime: Any) -> str:
@@ -56,8 +84,10 @@ def _describe(tool_call: dict, state: Any, runtime: Any) -> str:
 
 
 class Guard:
-    def __init__(self, world: World, model: BaseChatModel | str, approvals: ApprovalHandler, run_id: str):
+    def __init__(self, world: World, model: BaseChatModel | str, approvals: ApprovalHandler, run_id: str,
+                 verbose: bool = False):
         self.world = world
+        self.verbose = verbose
         self.approvals = approvals
         self.run_id = run_id
         self.model_label = model if isinstance(model, str) else getattr(model, "model", type(model).__name__)
@@ -97,6 +127,8 @@ class Guard:
             "tags": ["senior-phone-guard", world.ctx.profile_name, event.id],
             "metadata": {"thread_id": thread_id, "event_id": event.id, "profile": world.ctx.profile_name},
         }
+        if self.verbose:
+            config["callbacks"] = [Progress(event.id)]
         error = None
         result: dict[str, Any] = {}
         try:
