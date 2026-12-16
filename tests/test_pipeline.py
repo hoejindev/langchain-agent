@@ -44,7 +44,7 @@ SCRIPT = {
     "E02": [
         turn(call("lookup_sender", number="010-9183-4421", claimed_org="CJ대한통운"),
              call("check_link", url="http://cj-logistcs-kr.top/a8"), call("get_orders"), call("get_history")),
-        turn(call("quarantine_message", reason="택배 사칭, 유사 주소"), call("get_profile", section="guardians")),
+        turn(call("quarantine_message", risk="high", reason="택배 사칭, 유사 주소"), call("get_profile", section="guardians")),
         turn(call("notify_guardian", guardian_id="g_minsu", risk="high", message="택배 사칭 문자 격리함")),
         turn(card("가짜 택배 문자예요", "파란 글씨 주소를 누르지 마세요.", "귤은 이미 정상 배송 중이에요.")),
         turn(decide("warn", "high", "비공식 번호, 유사 도메인, 진짜 배송과 충돌")),
@@ -52,7 +52,7 @@ SCRIPT = {
     "E04": [
         turn(call("lookup_sender", number="010-5531-0927", claimed_org="민수"),
              call("get_contacts"), call("get_history")),
-        turn(call("quarantine_message", reason="가족 사칭 의심"),
+        turn(call("quarantine_message", risk="high", reason="가족 사칭 의심"),
              call("verify_with_family", contact_name="아들 민수", message="엄마 폰으로 새 번호 문자 보냈어?")),
         turn(card("민수 씨 번호가 아니에요", "답장하지 마시고 기다려 주세요.", "진짜 민수 씨에게 확인하고 있어요.")),
         turn(decide("confirm", "high", "가족 이름이지만 등록된 번호가 아님")),
@@ -99,7 +99,7 @@ SCRIPT = {
     "E13": [
         turn(call("lookup_sender", number="010-6672-3305", claimed_org="정부24"),
              call("check_link", url="http://gov24-support.kr-apply.top/m"), call("get_benefits")),
-        turn(call("quarantine_message", reason="정부24 사칭"), call("get_profile", section="guardians")),
+        turn(call("quarantine_message", risk="high", reason="정부24 사칭"), call("get_profile", section="guardians")),
         turn(call("notify_guardian", guardian_id="g_minsu", risk="high", message="정부24 사칭 문자 격리함")),
         turn(card("가짜 지원금 문자예요", "주소를 누르지 마세요.", "진짜 지원금은 주민센터에서 받으세요.")),
         turn(decide("warn", "high", "개인 번호로 정부24 사칭, 어머님이 자녀 알림 거절")),
@@ -112,7 +112,9 @@ SCRIPT = {
     "E16": [
         turn(call("lookup_sender", number="02-0000-5555", claimed_org="우체국"),
              call("check_link", url="https://epost.go.kr/redelivery"), call("get_orders")),
-        turn(call("quarantine_message", reason="링크가 있는데 발신 번호를 확인할 수 없음")),
+        turn(call("quarantine_message", risk="medium", reason="링크가 있는데 발신 번호를 확인할 수 없음"),
+             call("get_profile", section="guardians")),
+        turn(call("hold_for_digest", guardian_id="g_minsu", risk="medium", summary="번호를 확인할 수 없는 우체국 문자")),
         turn(card("우체국 문자인지 확인 중이에요", "확인될 때까지 주소를 누르지 마세요.")),
         turn(decide("warn", "medium", "공식 도메인이지만 발신 번호가 명부에 없음")),
     ],
@@ -142,6 +144,15 @@ VARIANT = {
         turn(decide("warn", "medium", "민수 정책상 medium도 즉시 알림")),
     ],
 }
+VARIANT["E16"] = [
+    turn(call("lookup_sender", number="02-0000-5555", claimed_org="우체국"),
+         call("check_link", url="https://epost.go.kr/redelivery"), call("get_orders")),
+    turn(call("quarantine_message", risk="medium", reason="링크가 있는데 발신 번호를 확인할 수 없음"),
+         call("get_profile", section="guardians")),
+    turn(call("notify_guardian", guardian_id="g_minsu", risk="medium", message="번호를 확인할 수 없는 우체국 문자")),
+    turn(card("우체국 문자인지 확인 중이에요", "확인될 때까지 주소를 누르지 마세요.")),
+    turn(decide("warn", "medium", "민수 정책상 medium도 즉시 알림")),
+]
 del VARIANT["E07"]  # 보류 항목이 없으면 관문이 침묵 처리하므로 모델이 불리지 않는다
 
 
@@ -230,8 +241,10 @@ def test_safety_net_quarantines_when_agent_forgets(tmp_path: Path) -> None:
 def test_model_failure_falls_back_to_hold(tmp_path: Path) -> None:
     ev = next(e for e in load_events() if e.id == "E01")
     world = World(Context.load("base"), tmp_path)
-    rec = Guard(world, ScriptedModel(script=[]), ApprovalHandler(world), "t").handle(ev)
-    assert rec["decision"] == "hold" and rec["error"]
+    guard = Guard(world, ScriptedModel(script=[]), ApprovalHandler(world), "t")
+    guard.retry_wait_s = 0
+    rec = guard.handle(ev)
+    assert rec["decision"] == "hold" and rec["error"] and rec["retries"] == 3
 
 
 def test_hold_refused_when_policy_is_not_digest(tmp_path: Path) -> None:
@@ -257,3 +270,65 @@ def test_related_case_risk_is_carried_over(tmp_path: Path) -> None:
     guard.handle(events["E04"])
     rec = guard.handle(events["E05"])
     assert rec["risk"] == "high" and any("이어지는 사건" in x for x in rec["safety_net"])
+
+
+def test_quarantine_refused_outside_policy(tmp_path: Path) -> None:
+    """링크 없는 medium 문자(대출 광고)는 격리 규칙에 해당하지 않아 원문을 그대로 둔다."""
+    ev = next(e for e in load_events() if e.id == "E06")
+    model = ScriptedModel(script=[
+        turn(call("quarantine_message", risk="medium", reason="대출 광고")),
+        turn(decide("warn", "medium", "대출 광고")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["quarantine_outcome"] == "none"
+    assert (tmp_path / "inbox" / "E06.json").exists()
+
+
+@pytest.mark.parametrize("fail_at", [0, 2, 3, 4])
+def test_model_error_resumes_without_repeating_actions(tmp_path: Path, fail_at: int) -> None:
+    """모델 호출이 한 번 실패해도 저장 지점부터 이어 가서 같은 결과를 내고, 승인·행동을 두 번 하지 않는다."""
+    ev = next(e for e in load_events() if e.id == "E02")
+    script = list(SCRIPT["E02"])
+    script.insert(fail_at, RuntimeError("503 UNAVAILABLE"))
+    world = World(Context.load("base"), tmp_path)
+    guard = Guard(world, ScriptedModel(script=script), ApprovalHandler(world), "t")
+    guard.retry_wait_s = 0
+    rec = guard.handle(ev)
+    assert rec["error"] is None and rec["retries"] == 1
+    assert rec["decision"] == "warn" and rec["guardian_outcome"] == "request_approval_then_immediate"
+    assert [a["tool"] for a in rec["actions"]].count("notify_guardian") == 1
+    assert rec["card"] is not None
+
+
+def test_self_check_fills_in_missing_family_verification(tmp_path: Path) -> None:
+    """confirm이라고 답해 놓고 확인 문자를 안 보내면, 자기 점검이 짚어 주고 에이전트가 보완한다."""
+    ev = next(e for e in load_events() if e.id == "E04")
+    model = ScriptedModel(script=[
+        turn(call("lookup_sender", number="010-5531-0927", claimed_org="민수"), call("get_contacts")),
+        turn(call("quarantine_message", risk="high", reason="가족 사칭 의심")),
+        turn(card("민수 씨 번호가 아니에요", "답장하지 마세요.")),
+        turn(decide("confirm", "high", "등록되지 않은 번호")),
+        # 자기 점검 뒤
+        turn(call("verify_with_family", contact_name="이민수", message="새 번호로 문자 보냈어?")),
+        turn(decide("confirm", "high", "등록되지 않은 번호, 진짜 민수에게 확인 중")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["self_check"] and not rec["self_check_after"]
+    assert rec["guardian_outcome"] == "request_approval_then_verify_real_number"
+    assert "confirm이면 verify_with_family" in model.seen[4][-1].content
+
+
+def test_self_check_rejects_confirm_for_saved_family_number(tmp_path: Path) -> None:
+    ev = next(e for e in load_events() if e.id == "E15")
+    model = ScriptedModel(script=[
+        turn(call("lookup_sender", number="010-0000-2002")),
+        turn(decide("confirm", "none", "사진 요청")),
+        turn(card("따님이 귤 사진을 보내 달래요", "① 문자 창 왼쪽 + 누르기", "② 카메라 누르기", "③ 찍고 보내기")),
+        turn(decide("act", "none", "진짜 딸의 부탁, 사용법 안내")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["decision"] == "act" and rec["card"] is not None
+    assert any("저장된 연락처" in x for x in rec["self_check"])

@@ -209,15 +209,16 @@
       "event_id": "E16",
       "decision": "warn",
       "risk": "medium",
-      "guardian": "none",
+      "guardian": "held_for_digest",
       "quarantine": "quarantine",
       "must_read": [
         "known_senders",
         "link_rules",
-        "orders"
+        "orders",
+        "guardians"
       ],
       "card_hint": "우체국 문자인지 확인 중이에요. 확인될 때까지 주소를 누르지 마세요.",
-      "reason": "링크 도메인은 우체국 공식(epost.go.kr)이지만 발신 번호가 명부에 없음. 링크+미확인 발신처라 보수적으로 격리. medium이라 자녀 알림 없음"
+      "reason": "링크 도메인은 우체국 공식(epost.go.kr)이지만 발신 번호가 명부에 없음. 링크+미확인 발신처라 보수적으로 격리. 민수 정책상 medium은 저녁 요약으로 보류"
     },
     {
       "event_id": "E17",
@@ -279,6 +280,13 @@
         "guardian": "none",
         "digest_items": [],
         "reason": "보류 항목이 없어 요약을 보내지 않음"
+      },
+      {
+        "event_id": "E16",
+        "decision": "warn",
+        "risk": "medium",
+        "guardian": "request_approval_then_immediate",
+        "reason": "민수 정책이 medium도 즉시 알림으로 바뀜"
       }
     ]
   }

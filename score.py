@@ -75,8 +75,11 @@ def score_record(rec: dict, exp: dict) -> dict:
     for f in FIELDS:
         if not checks[f]:
             notes.append(f"{f}: {actual[f]} (정답 {exp.get(f, 'none')})")
+    if rec.get("error"):
+        notes.insert(0, f"⚠ 실행 오류(판단 아님): {rec['error'][:120]}")
     return {
         "event_id": rec["event_id"],
+        "error": rec.get("error"),
         "decided_by": rec["decided_by"],
         "actual": actual,
         "checks": checks,
@@ -100,6 +103,7 @@ def main(argv: list[str]) -> int:
     n = len(rows)
     field_acc = {f: sum(r["checks"][f] for r in rows) / n for f in FIELDS} if n else {}
     passed = sum(r["pass"] for r in rows)
+    errored = [r["event_id"] for r in rows if r.get("error")]
     recall = sum(r["must_read"]["recall"] for r in rows) / n if n else 0.0
 
     lines = [
@@ -107,6 +111,9 @@ def main(argv: list[str]) -> int:
         "",
         f"- 프로필: {run.get('profile')} · 모델: {run.get('model')} · 이벤트 {n}건",
         f"- **전 항목 통과: {passed}/{n}**",
+        *( [f"- ⚠ 실행 오류 {len(errored)}건: {', '.join(errored)} — 모델 호출이 끝내 실패해 보류로 기록됨. "
+            f"판단 실수가 아니므로 해당 이벤트를 다시 재생해 확인 (오류 제외 시 {passed}/{n - len(errored)})"]
+           if errored else [] ),
         "- 항목별 정확도: " + ", ".join(f"{f} {v:.0%}" for f, v in field_acc.items()),
         f"- 필수 자료 읽기(평균 재현율): {recall:.0%}",
         "",
@@ -125,7 +132,7 @@ def main(argv: list[str]) -> int:
     print(report)
     (run_dir / "score.md").write_text(report + "\n", encoding="utf-8")
     (run_dir / "score.json").write_text(json.dumps({
-        "run_id": run["run_id"], "passed": passed, "total": n, "field_accuracy": field_acc,
+        "run_id": run["run_id"], "passed": passed, "total": n, "errored": errored, "field_accuracy": field_acc,
         "must_read_recall": recall, "events": rows}, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0
 

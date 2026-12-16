@@ -113,6 +113,7 @@ def _right(rec: dict) -> str:
     guard = GUARDIAN_KO.get(rec["guardian_outcome"], "")
     reads = ", ".join(sorted({r["tool"].replace("gate:", "관문:") for r in rec["reads"]}))
     safety = "".join(f"<li>안전망: {escape(s)}</li>" for s in rec.get("safety_net") or [])
+    safety += "".join(f"<li>자기 점검: {escape(s)}</li>" for s in rec.get("self_check") or [])
     return (
         f'<div><span class="dec">{DECISION_KO[rec["decision"]]}</span>'
         f'<span class="risk r-{rec["risk"]}">위험 {rec["risk"]}</span>'

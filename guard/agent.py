@@ -18,6 +18,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 
 from .approvals import ApprovalHandler
+from .checks import consistency_issues, recheck_message
 from .gate import run_gate
 from .models import Decision, Event
 from .prompts import SYSTEM_PROMPT, event_message
@@ -25,7 +26,9 @@ from .store import World
 from .tools_act import GATED_TOOLS, make_act_tools
 from .tools_read import make_read_tools
 
-MAX_RESUMES = 8
+MAX_RESUMES = 12
+EVENT_RETRIES = 3
+RETRY_WAIT_S = 20
 
 
 def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0, thinking: str | None = "low",
@@ -93,6 +96,7 @@ class Guard:
                  verbose: bool = False):
         self.world = world
         self.verbose = verbose
+        self.retry_wait_s = RETRY_WAIT_S
         self.approvals = approvals
         self.run_id = run_id
         self.model_label = model if isinstance(model, str) else getattr(model, "model", type(model).__name__)
@@ -134,27 +138,25 @@ class Guard:
         }
         if self.verbose:
             config["callbacks"] = [Progress(event.id)]
-        error = None
-        result: dict[str, Any] = {}
-        try:
-            result = self.agent.invoke(
-                {"messages": [{"role": "user", "content": event_message(event, gate.note)}]},
-                {**config, "run_id": langsmith_run_id},
-            )
-            for _ in range(MAX_RESUMES):
-                interrupts = self.agent.get_state(config).interrupts
-                if not interrupts:
-                    break
-                if len(interrupts) == 1:
-                    resume: Any = self._answer(interrupts[0].value)
-                else:
-                    resume = {i.id: self._answer(i.value) for i in interrupts}
-                result = self.agent.invoke(Command(resume=resume), config)
-        except Exception as exc:  # 모델 오류가 나도 재생은 계속하고, 안전한 쪽(보류)으로 기록한다
-            error = f"{type(exc).__name__}: {exc}"
+        error, retries = self._drive(
+            {"messages": [{"role": "user", "content": event_message(event, gate.note)}]},
+            config, langsmith_run_id)
+        decision = self._decision(config)
 
-        decision = result.get("structured_response") if isinstance(result, dict) else None
-        if not isinstance(decision, Decision):
+        # 자기 점검: 판단과 행동이 맞지 않으면 빠진 것을 알려 주고 한 번 더 기회를 준다.
+        self_check: list[str] = []
+        recheck_error = None
+        if error is None and decision is not None:
+            self_check = consistency_issues(world, decision)
+            if self_check:
+                if self.verbose:
+                    print(f"    {event.id} 자기 점검: " + " / ".join(self_check), flush=True)
+                recheck_error, more = self._drive(
+                    {"messages": [{"role": "user", "content": recheck_message(self_check)}]}, config, None)
+                retries += more
+                decision = self._decision(config) or decision
+
+        if decision is None:
             decision = Decision(
                 decision="hold",
                 risk="medium",
@@ -166,7 +168,52 @@ class Guard:
             "langsmith_run_id": langsmith_run_id,
             "elapsed_s": round(time.time() - started, 2),
             "error": error,
+            "retries": retries,
+            "self_check": self_check,
+            "self_check_error": recheck_error,  # 점검 뒤 재시도가 실패하면 처음 판단을 그대로 쓴다
+            "self_check_after": consistency_issues(world, decision) if self_check else [],
         })
+
+    def _decision(self, config: dict) -> Decision | None:
+        values = self.agent.get_state(config).values or {}
+        d = values.get("structured_response") if isinstance(values, dict) else None
+        return d if isinstance(d, Decision) else None
+
+    def _drive(self, first: Any, config: dict, run_id: str | None) -> tuple[str | None, int]:
+        """메시지를 넣고, 승인 중단을 처리하며 끝까지 진행한다. 모델 오류는 저장 지점부터 이어서 다시 시도한다."""
+        error = None
+        retries = 0
+        event_id = config["metadata"]["event_id"]
+        while True:
+            try:
+                if first is not None:
+                    self.agent.invoke(first, {**config, "run_id": run_id} if run_id else config)
+                    first = None
+                for _ in range(MAX_RESUMES):
+                    snap = self.agent.get_state(config)
+                    if snap.interrupts:
+                        if len(snap.interrupts) == 1:
+                            resume: Any = self._answer(snap.interrupts[0].value)
+                        else:
+                            resume = {i.id: self._answer(i.value) for i in snap.interrupts}
+                        self.agent.invoke(Command(resume=resume), config)
+                    elif snap.next:  # 오류로 중간에 멈춘 실행을 마지막 저장 지점부터 이어 간다
+                        self.agent.invoke(None, config)
+                    else:
+                        break
+                return None, retries
+            except Exception as exc:  # 모델 오류: 잠시 기다렸다 이어서 시도하고, 끝내 안 되면 보류로 기록한다
+                error = f"{type(exc).__name__}: {str(exc)[:500]}"
+                if retries >= EVENT_RETRIES:
+                    return error, retries
+                retries += 1
+                wait = self.retry_wait_s * retries
+                if self.verbose:
+                    print(f"    {event_id} 모델 오류로 {wait}초 뒤 이어서 다시 시도 ({retries}/{EVENT_RETRIES}): "
+                          f"{error[:160]}", flush=True)
+                time.sleep(wait)
+                if first is not None and self.agent.get_state(config).next:
+                    first = None  # 처음 메시지는 이미 저장됐으니 다시 넣지 않고 이어 간다
 
     def _answer(self, value: dict) -> dict:
         """HITL 요청(같은 차례의 도구 호출 여러 개)에 순서대로 결정을 붙인다."""
