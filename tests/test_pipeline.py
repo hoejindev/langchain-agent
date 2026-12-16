@@ -232,3 +232,28 @@ def test_model_failure_falls_back_to_hold(tmp_path: Path) -> None:
     world = World(Context.load("base"), tmp_path)
     rec = Guard(world, ScriptedModel(script=[]), ApprovalHandler(world), "t").handle(ev)
     assert rec["decision"] == "hold" and rec["error"]
+
+
+def test_hold_refused_when_policy_is_not_digest(tmp_path: Path) -> None:
+    """위험도 none을 저녁 요약에 넣으려 하면 정책에 맞지 않아 거절된다."""
+    ev = next(e for e in load_events() if e.id == "E09")
+    model = ScriptedModel(script=[
+        turn(call("hold_for_digest", guardian_id="g_minsu", risk="none", summary="병원 변경")),
+        turn(decide("correct", "none", "병원 변경")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["guardian_outcome"] == "none" and not world.holds
+
+
+def test_related_case_risk_is_carried_over(tmp_path: Path) -> None:
+    """가족의 답장처럼 이전 사건과 이어지면, 낮게 적은 위험도는 사건의 위험도로 올라간다."""
+    events = {e.id: e for e in load_events()}
+    model = ScriptedModel(script=SCRIPT["E04"] + [
+        turn(decide("act", "none", "진짜 민수의 답장", related_case_id="E04", related_case_status="완료")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    guard = Guard(world, model, ApprovalHandler(world), "t")
+    guard.handle(events["E04"])
+    rec = guard.handle(events["E05"])
+    assert rec["risk"] == "high" and any("이어지는 사건" in x for x in rec["safety_net"])

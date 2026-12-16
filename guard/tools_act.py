@@ -111,6 +111,13 @@ def make_act_tools(world: World) -> list[BaseTool]:
             world.record_action("hold_for_digest", {"guardian_id": guardian_id, "risk": risk, "summary": summary},
                                 "refused", reason="어머님이 이번 건은 알리지 말라고 하심")
             return "실패: 어머님이 이번 건은 자녀에게 알리지 말라고 하셨어요. 저녁 요약에도 넣지 않아요."
+        g = ctx.guardian(guardian_id)
+        policy = g["notify_policy"].get(risk, "never") if g else "never"
+        if policy != "evening_digest":
+            world.record_action("hold_for_digest", {"guardian_id": guardian_id, "risk": risk, "summary": summary},
+                                "refused", reason=f"정책상 위험도 {risk}는 '{policy}'")
+            return (f"실패: {guardian_id}의 정책상 위험도 {risk}는 '{policy}'예요. 저녁 요약 대상이 아니에요. "
+                    "immediate면 notify_guardian, never면 알리지 않아요.")
         world.holds.append({
             "event_id": world.event.id,
             "guardian_id": guardian_id,
