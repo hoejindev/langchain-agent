@@ -1,0 +1,136 @@
+"""Deep Agent 구성과 이벤트 한 건 처리.
+
+이벤트 → 규칙 관문 → (필요하면) Deep Agent → 승인 처리 반복 → 사건 저장소·결정 로그
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from typing import Any
+
+from deepagents import create_deep_agent
+from langchain.agents.structured_output import ToolStrategy
+from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.types import Command
+
+from .approvals import ApprovalHandler
+from .gate import run_gate
+from .models import Decision, Event
+from .prompts import SYSTEM_PROMPT, event_message
+from .store import World
+from .tools_act import GATED_TOOLS, make_act_tools
+from .tools_read import make_read_tools
+
+MAX_RESUMES = 8
+
+
+def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0) -> BaseChatModel:
+    """'제공자:모델' 문자열로 모델을 만든다. 무료 등급 한도에 맞춰 호출 속도를 제한한다."""
+    from langchain.chat_models import init_chat_model
+    from langchain_core.rate_limiters import InMemoryRateLimiter
+
+    limiter = InMemoryRateLimiter(requests_per_second=rpm / 60.0, check_every_n_seconds=0.2, max_bucket_size=1)
+    return init_chat_model(name, temperature=temperature, rate_limiter=limiter, max_retries=6)
+
+
+def _describe(tool_call: dict, state: Any, runtime: Any) -> str:
+    """승인 요청 화면(터미널)에 보여 줄 설명."""
+    a = tool_call["args"]
+    name = tool_call["name"]
+    if name == "notify_guardian":
+        return f"자녀({a.get('guardian_id')})에게 알릴까요? 내용: {a.get('message')}"
+    if name == "verify_with_family":
+        return f"{a.get('contact_name')}에게 저장된 번호로 확인 문자를 보낼까요? 내용: {a.get('message')}"
+    if name == "update_calendar":
+        return f"달력 {a.get('event_id')} 일정을 {a.get('new_start')}로 바꿀까요?"
+    if name == "add_reminder":
+        return f"알림을 걸까요? '{a.get('title')}' ({a.get('remind_at')})"
+    if name == "send_digest":
+        return f"자녀({a.get('guardian_id')})에게 오늘 보류한 항목을 요약해 보낼까요?"
+    if name == "restore_message":
+        return f"격리한 문자(사건 {a.get('case_id')})를 다시 문자함에 넣을까요? 이유: {a.get('reason')}"
+    return f"{name} {a}"
+
+
+class Guard:
+    def __init__(self, world: World, model: BaseChatModel | str, approvals: ApprovalHandler, run_id: str):
+        self.world = world
+        self.approvals = approvals
+        self.run_id = run_id
+        self.model_label = model if isinstance(model, str) else getattr(model, "model", type(model).__name__)
+        tools = make_read_tools(world) + make_act_tools(world)
+        self.agent = create_deep_agent(
+            model=model,
+            tools=tools,
+            system_prompt=SYSTEM_PROMPT,
+            interrupt_on={
+                name: {"allowed_decisions": ["approve", "reject"], "description": _describe}
+                for name in GATED_TOOLS
+            },
+            response_format=ToolStrategy(Decision),
+            checkpointer=InMemorySaver(
+                serde=JsonPlusSerializer(allowed_msgpack_modules=[("guard.models", "Decision")])
+            ),
+            name="senior-phone-guard",
+        )
+
+    def handle(self, event: Event) -> dict:
+        world = self.world
+        world.begin_event(event)
+        started = time.time()
+
+        gate = run_gate(world)
+        if gate.handled:
+            assert gate.decision is not None
+            return world.finalize(gate.decision, decided_by="gate",
+                                  extra={"model": None, "elapsed_s": round(time.time() - started, 2)})
+
+        thread_id = f"{self.run_id}-{event.id}"
+        langsmith_run_id = str(uuid.uuid4())
+        config: dict[str, Any] = {
+            "configurable": {"thread_id": thread_id},
+            "recursion_limit": 80,
+            "run_name": f"guard {event.id}",
+            "tags": ["senior-phone-guard", world.ctx.profile_name, event.id],
+            "metadata": {"thread_id": thread_id, "event_id": event.id, "profile": world.ctx.profile_name},
+        }
+        error = None
+        result: dict[str, Any] = {}
+        try:
+            result = self.agent.invoke(
+                {"messages": [{"role": "user", "content": event_message(event, gate.note)}]},
+                {**config, "run_id": langsmith_run_id},
+            )
+            for _ in range(MAX_RESUMES):
+                interrupts = self.agent.get_state(config).interrupts
+                if not interrupts:
+                    break
+                if len(interrupts) == 1:
+                    resume: Any = self._answer(interrupts[0].value)
+                else:
+                    resume = {i.id: self._answer(i.value) for i in interrupts}
+                result = self.agent.invoke(Command(resume=resume), config)
+        except Exception as exc:  # 모델 오류가 나도 재생은 계속하고, 안전한 쪽(보류)으로 기록한다
+            error = f"{type(exc).__name__}: {exc}"
+
+        decision = result.get("structured_response") if isinstance(result, dict) else None
+        if not isinstance(decision, Decision):
+            decision = Decision(
+                decision="hold",
+                risk="medium",
+                reason="에이전트가 판단을 끝내지 못해 아무것도 보내지 않고 보류함" + (f" ({error})" if error else ""),
+            )
+        return world.finalize(decision, decided_by="agent", extra={
+            "model": self.model_label,
+            "thread_id": thread_id,
+            "langsmith_run_id": langsmith_run_id,
+            "elapsed_s": round(time.time() - started, 2),
+            "error": error,
+        })
+
+    def _answer(self, value: dict) -> dict:
+        """HITL 요청(같은 차례의 도구 호출 여러 개)에 순서대로 결정을 붙인다."""
+        return {"decisions": [self.approvals.decide(req) for req in value["action_requests"]]}

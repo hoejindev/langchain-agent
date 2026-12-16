@@ -17,9 +17,62 @@
 
 원칙: **위험을 줄이는 행동(격리)은 즉시, 위험을 늘리는 행동(복원, 자녀 알림, 달력 변경 등)은 승인 후.** 모든 결정은 결정 로그와 LangSmith trace에 남긴다.
 
+## 실행 방법
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # GOOGLE_API_KEY(필수), LANGSMITH_API_KEY(선택)를 채운다
+```
+
+```bash
+python -m guard.replay --profile base          # 시나리오 18건 재생
+python score.py runs/latest                    # 정답지와 비교
+```
+
+- 결과는 `runs/<시각>-<프로필>/`에 남는다. `cards.html`을 브라우저로 열면 들어온 문자, 어머님 화면의 카드, 처리 기록이 한 줄씩 보인다.
+- `--profile notify_all`: 개인화 변형 (자녀가 medium 위험도 즉시 알림을 원할 때)
+- `--events E01,E02,E03`: 일부 이벤트만 재생
+- `--interactive`: 승인 요청을 `approvals.json` 대신 터미널에서 직접 답한다 (시연용)
+- 모델은 `.env`의 `GUARD_MODEL`로 바꾼다 (기본 `google_genai:gemini-flash-latest`). 무료 등급 한도에 맞춰 `GUARD_RPM`으로 분당 호출 수를 제한한다.
+- 키 없이 배관만 확인하려면 `pytest`를 실행한다. 대본 모델로 18건을 돌려 도구, 승인 중단·재개, 관문, 채점이 맞물리는지 본다.
+
+## 구조
+
+```
+이벤트 ─▶ 규칙 관문 ─(뻔한 건 여기서 침묵)─▶ 결정 로그
+              │
+              ▼
+          Deep Agent (Gemini) ── 읽기 도구 9개 ──▶ 프로필, 연락처, 발신처 명부, 주문, 달력, 지원금, 이력, 사건
+              │
+              ├─ 즉시 실행: 카드 작성, 격리, 저녁 요약 보류
+              └─ 승인 후 실행 (interrupt_on): 복원, 자녀 알림, 가족 확인, 달력 변경, 알림, 저녁 요약 발송
+                    └─ 승인 처리기: 정책 검사 → 승인자 결정 → approvals.json 또는 터미널 → 응답 없으면 보류
+              ▼
+          안전망 (미확인 발신처의 위험 문자는 자동 격리) ─▶ 사건 저장소, 결정 로그, 카드 화면, LangSmith
+```
+
+| 파일 | 역할 |
+|---|---|
+| `guard/replay.py` | 재생기 (CLI). 이벤트를 차례로 넣고 결과 폴더를 만든다 |
+| `guard/gate.py` | 규칙 관문. 격리된 사건의 복사본, 끝난 사건의 재발송, 보낼 것 없는 저녁 요약을 LLM 없이 처리 |
+| `guard/agent.py` | `create_deep_agent` 구성, 승인 중단(interrupt) 처리 반복, 실패 시 보류 |
+| `guard/prompts.py` | 시스템 프롬프트 (판단 기준, 일하는 순서, 카드 규칙) |
+| `guard/tools_read.py` | 읽기 도구 9개. `check_link`는 링크에 접속하지 않고 규칙으로만 판단 |
+| `guard/tools_act.py` | 행동 도구 9개. 외부 행동 6개는 승인 후에만 실행되고, 발송은 `outbox/`에 파일로만 남김 |
+| `guard/approvals.py` | 승인 처리기. 자녀 알림 정책 검사, 복원 승인자(medium→어머님, high→민수) 결정 |
+| `guard/store.py` | 자료 로딩, 사건 저장소, 문자함·격리함, 결정 로그, 안전망 |
+| `guard/render.py` | `cards.html` (어머님 화면 카드) |
+| `score.py` | 채점기. 판단·위험도·자녀 알림·원문 처리·필수 자료·카드·요약·달력을 정답지와 비교 |
+
+실행 폴더 안에는 `decisions.jsonl`(이벤트별 입력, 읽은 자료, 요청·승인·실행한 행동, 최종 판단, 이유), `cases.json`, `state.json`, `inbox/`, `quarantine/`, `cards/`, `outbox/`, `cards.html`, `score.md`가 생긴다.
+
 ## 폴더 구조
 
 ```
+guard/                      에이전트 코드
+tests/                      대본 모델로 하는 배관 테스트
+score.py                    채점기
 docs/
   architecture-design.pdf   구조 설계서 (구조도, 순서도, 시퀀스, 상태도, 도구, 데이터 모델)
 data/                       시나리오 데이터 (자세한 설명은 data/README.md)
@@ -28,19 +81,12 @@ data/                       시나리오 데이터 (자세한 설명은 data/REA
   scenario/                 이벤트 18건, 승인 응답, 정답지(expected.json)
 ```
 
-모든 인물, 번호, 링크는 가상이며, 시나리오의 링크는 실제로 접속하지 않는다.
+모든 인물, 번호, 링크는 가상이며, 시나리오의 링크는 실제로 접속하지 않는다. 자녀 알림·가족 확인 등 외부 발송도 실제로 보내지 않고 `outbox/`에 파일로만 남긴다.
 
 ## 진행 상황
 
 - [x] 기획, 시나리오 데이터, 정답지
 - [x] 구조 설계 (`docs/architecture-design.pdf`)
-- [ ] 에이전트 구현 (`guard/`: 재생기, 규칙 관문, Deep Agent, 승인 처리, 저장소)
-- [ ] 채점기 (`score.py`), 실행 기록 5건 이상
+- [x] 에이전트 구현 (`guard/`), 채점기 (`score.py`), 카드 화면 (`cards.html`), 배관 테스트
+- [ ] Gemini로 실제 재생, 프롬프트 다듬기, 실행 기록 5건 이상 선별
 - [ ] 설명서 10쪽, 3분 영상
-
-## 실행 방법 (구현 후 예정)
-
-```bash
-python -m guard.replay --profile base
-python score.py runs/latest
-```

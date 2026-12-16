@@ -1,0 +1,11 @@
+# 비밀 키: 절대 커밋하지 않는다
+.env
+
+# 실행 결과 (제출용 기록은 examples/로 골라서 옮긴다)
+runs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
