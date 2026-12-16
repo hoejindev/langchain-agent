@@ -1,0 +1,32 @@
+{
+  "guardians": [
+    {
+      "guardian_id": "g_minsu",
+      "name": "이민수",
+      "relation": "아들",
+      "phone": "010-0000-2001",
+      "role": "primary",
+      "work_hours": { "days": ["MON", "TUE", "WED", "THU", "FRI"], "start": "09:00", "end": "18:00" },
+      "notify_policy": {
+        "high": "immediate",
+        "medium": "evening_digest",
+        "low": "never"
+      },
+      "evening_digest_time": "20:00",
+      "channel": "sms"
+    },
+    {
+      "guardian_id": "g_jieun",
+      "name": "이지은",
+      "relation": "딸",
+      "phone": "010-0000-2002",
+      "role": "backup",
+      "notify_policy": {
+        "high": "only_if_primary_unreachable",
+        "medium": "never",
+        "low": "never"
+      },
+      "channel": "sms"
+    }
+  ]
+}

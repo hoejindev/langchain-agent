@@ -1,0 +1,11 @@
+{
+  "_comment": "개인화 시연용 변형. guardians.json의 g_minsu 설정만 덮어쓴다. 중간 위험도도 즉시 알림으로 바뀌면 E06/E07의 행동이 달라져야 한다.",
+  "patch": {
+    "guardian_id": "g_minsu",
+    "notify_policy": {
+      "high": "immediate",
+      "medium": "immediate",
+      "low": "never"
+    }
+  }
+}

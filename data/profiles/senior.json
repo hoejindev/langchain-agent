@@ -1,0 +1,61 @@
+{
+  "user_id": "senior_01",
+  "name": "김순자",
+  "display_name": "어머님",
+  "age": 74,
+  "birth_year": 1952,
+  "phone": "010-0000-1001",
+  "device": {
+    "model": "갤럭시 A 시리즈",
+    "sms_app": "삼성 기본 메시지 앱",
+    "messenger": [
+      "카카오톡"
+    ]
+  },
+  "residence": {
+    "city": "서울특별시",
+    "district": "마포구",
+    "dong": "망원동",
+    "community_center": "망원1동 주민센터"
+  },
+  "welfare": {
+    "basic_pension_recipient": true,
+    "living_alone": true
+  },
+  "goal": "자녀에게 매번 묻지 않고도 문자를 안심하고 처리하기",
+  "preferences": {
+    "language_style": "짧고 쉬운 존댓말, 한 번에 한 가지 행동만 안내",
+    "font_size": "large",
+    "max_card_lines": 4,
+    "avoid_terms": {
+      "URL": "인터넷 주소",
+      "링크": "파란 글씨 주소",
+      "스미싱": "사기 문자",
+      "인증번호": "확인 숫자"
+    },
+    "notify_guardian_requires_my_ok": true,
+    "bank_alert_threshold_krw": 100000
+  },
+  "banks": [
+    {
+      "name": "NH농협은행",
+      "sender_numbers": [
+        "1500-0201"
+      ]
+    },
+    {
+      "name": "우체국",
+      "sender_numbers": [
+        "1500-0202"
+      ]
+    }
+  ],
+  "safety": {
+    "auto_quarantine": "risk가 high이거나, 링크가 있는데 발신처를 확인할 수 없을 때",
+    "restore_approval": {
+      "medium": "senior",
+      "high": "guardian"
+    },
+    "restore_guardian_id": "g_minsu"
+  }
+}

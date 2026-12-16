@@ -1,0 +1,12 @@
+{
+  "_comment": "오프라인 링크 점검 규칙. 링크 점검 도구는 절대 실제로 접속하지 않고, 이 규칙과 known_senders.json으로만 판단한다.",
+  "suspicious_tlds": [".top", ".xyz", ".icu", ".click", ".shop"],
+  "url_shorteners": ["bit.ly", "han.gl", "me2.do", "url.kr"],
+  "lookalike_targets": ["cjlogistics", "gov24", "gov.kr", "nonghyup", "epost"],
+  "rules": [
+    "발신 번호가 공식 명부에 없는데 기관명을 사칭하면 위험",
+    "도메인이 공식 도메인과 다르고 철자가 비슷하면 위험",
+    "기한 압박(오늘까지, 소멸, 보관중) + 링크 조합은 위험 가중",
+    "공식 발신처라도 링크 도메인이 공식 도메인이 아니면 위험"
+  ]
+}
