@@ -25,7 +25,9 @@ from .store import World
 from .tools_act import GATED_TOOLS, make_act_tools
 from .tools_read import make_read_tools
 
-MAX_RESUMES = 8
+MAX_RESUMES = 12
+EVENT_RETRIES = 3
+RETRY_WAIT_S = 20
 
 
 def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0, thinking: str | None = "low",
@@ -93,6 +95,7 @@ class Guard:
                  verbose: bool = False):
         self.world = world
         self.verbose = verbose
+        self.retry_wait_s = RETRY_WAIT_S
         self.approvals = approvals
         self.run_id = run_id
         self.model_label = model if isinstance(model, str) else getattr(model, "model", type(model).__name__)
@@ -135,24 +138,41 @@ class Guard:
         if self.verbose:
             config["callbacks"] = [Progress(event.id)]
         error = None
-        result: dict[str, Any] = {}
-        try:
-            result = self.agent.invoke(
-                {"messages": [{"role": "user", "content": event_message(event, gate.note)}]},
-                {**config, "run_id": langsmith_run_id},
-            )
-            for _ in range(MAX_RESUMES):
-                interrupts = self.agent.get_state(config).interrupts
-                if not interrupts:
+        retries = 0
+        first: Any = {"messages": [{"role": "user", "content": event_message(event, gate.note)}]}
+        while True:
+            try:
+                if first is not None:
+                    self.agent.invoke(first, {**config, "run_id": langsmith_run_id})
+                    first = None
+                for _ in range(MAX_RESUMES):
+                    snap = self.agent.get_state(config)
+                    if snap.interrupts:
+                        if len(snap.interrupts) == 1:
+                            resume: Any = self._answer(snap.interrupts[0].value)
+                        else:
+                            resume = {i.id: self._answer(i.value) for i in snap.interrupts}
+                        self.agent.invoke(Command(resume=resume), config)
+                    elif snap.next:  # 오류로 중간에 멈춘 실행을 마지막 저장 지점부터 이어 간다
+                        self.agent.invoke(None, config)
+                    else:
+                        break
+                error = None
+                break
+            except Exception as exc:  # 모델 오류: 잠시 기다렸다 이어서 시도하고, 끝내 안 되면 보류로 기록한다
+                error = f"{type(exc).__name__}: {str(exc)[:500]}"
+                if retries >= EVENT_RETRIES:
                     break
-                if len(interrupts) == 1:
-                    resume: Any = self._answer(interrupts[0].value)
-                else:
-                    resume = {i.id: self._answer(i.value) for i in interrupts}
-                result = self.agent.invoke(Command(resume=resume), config)
-        except Exception as exc:  # 모델 오류가 나도 재생은 계속하고, 안전한 쪽(보류)으로 기록한다
-            error = f"{type(exc).__name__}: {exc}"
+                retries += 1
+                wait = self.retry_wait_s * retries
+                if self.verbose:
+                    print(f"    {event.id} 모델 오류로 {wait}초 뒤 이어서 다시 시도 ({retries}/{EVENT_RETRIES}): "
+                          f"{error[:160]}", flush=True)
+                time.sleep(wait)
+                if self.agent.get_state(config).values:
+                    first = None  # 이미 저장된 상태가 있으면 처음 메시지를 다시 넣지 않고 이어 간다
 
+        result = self.agent.get_state(config).values or {}
         decision = result.get("structured_response") if isinstance(result, dict) else None
         if not isinstance(decision, Decision):
             decision = Decision(
@@ -166,6 +186,7 @@ class Guard:
             "langsmith_run_id": langsmith_run_id,
             "elapsed_s": round(time.time() - started, 2),
             "error": error,
+            "retries": retries,
         })
 
     def _answer(self, value: dict) -> dict:

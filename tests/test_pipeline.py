@@ -230,8 +230,10 @@ def test_safety_net_quarantines_when_agent_forgets(tmp_path: Path) -> None:
 def test_model_failure_falls_back_to_hold(tmp_path: Path) -> None:
     ev = next(e for e in load_events() if e.id == "E01")
     world = World(Context.load("base"), tmp_path)
-    rec = Guard(world, ScriptedModel(script=[]), ApprovalHandler(world), "t").handle(ev)
-    assert rec["decision"] == "hold" and rec["error"]
+    guard = Guard(world, ScriptedModel(script=[]), ApprovalHandler(world), "t")
+    guard.retry_wait_s = 0
+    rec = guard.handle(ev)
+    assert rec["decision"] == "hold" and rec["error"] and rec["retries"] == 3
 
 
 def test_hold_refused_when_policy_is_not_digest(tmp_path: Path) -> None:
@@ -270,3 +272,19 @@ def test_quarantine_refused_outside_policy(tmp_path: Path) -> None:
     rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
     assert rec["quarantine_outcome"] == "none"
     assert (tmp_path / "inbox" / "E06.json").exists()
+
+
+@pytest.mark.parametrize("fail_at", [0, 2, 3, 4])
+def test_model_error_resumes_without_repeating_actions(tmp_path: Path, fail_at: int) -> None:
+    """모델 호출이 한 번 실패해도 저장 지점부터 이어 가서 같은 결과를 내고, 승인·행동을 두 번 하지 않는다."""
+    ev = next(e for e in load_events() if e.id == "E02")
+    script = list(SCRIPT["E02"])
+    script.insert(fail_at, RuntimeError("503 UNAVAILABLE"))
+    world = World(Context.load("base"), tmp_path)
+    guard = Guard(world, ScriptedModel(script=script), ApprovalHandler(world), "t")
+    guard.retry_wait_s = 0
+    rec = guard.handle(ev)
+    assert rec["error"] is None and rec["retries"] == 1
+    assert rec["decision"] == "warn" and rec["guardian_outcome"] == "request_approval_then_immediate"
+    assert [a["tool"] for a in rec["actions"]].count("notify_guardian") == 1
+    assert rec["card"] is not None

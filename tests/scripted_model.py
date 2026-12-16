@@ -25,7 +25,7 @@ def turn(*calls: dict) -> AIMessage:
 
 
 class ScriptedModel(BaseChatModel):
-    script: list[AIMessage]
+    script: list[Any]  # AIMessage, 또는 그 차례에 던질 예외
     seen: list[list[Any]] = []
 
     @property
@@ -40,4 +40,6 @@ class ScriptedModel(BaseChatModel):
         if not self.script:
             raise RuntimeError("대본이 끝났는데 모델이 또 불렸음")
         msg = self.script.pop(0)
+        if isinstance(msg, BaseException):
+            raise msg
         return ChatResult(generations=[ChatGeneration(message=msg)])
