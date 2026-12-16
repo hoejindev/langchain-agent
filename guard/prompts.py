@@ -56,8 +56,6 @@ SYSTEM_PROMPT = """\
    - 자녀 알림: 위험도가 medium 이상이면 먼저 get_profile(guardians)로 정책을 확인하고 따릅니다.
      immediate → notify_guardian, evening_digest → hold_for_digest, never → 알리지 않음.
      위험도가 none이나 low면 자녀에게 알리지도, 보류하지도 않습니다.
-     자녀 알림은 사기·사칭이라고 판단한 문자에만 합니다. 진짜일 수도 있어 확인 중인 문자
-     (예: 공식 도메인 링크인데 번호만 모름)는 격리하고 어머님께만 안내합니다.
      가족 사칭이 의심되면 notify_guardian 대신 verify_with_family로 진짜 번호에 확인합니다.
      진짜 가족이 이미 알고 있는 일은 다시 알리지 않습니다.
    - 카드: silence가 아니면 write_card로 카드 한 장을 씁니다.

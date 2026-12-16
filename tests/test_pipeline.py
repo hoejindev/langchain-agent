@@ -112,7 +112,9 @@ SCRIPT = {
     "E16": [
         turn(call("lookup_sender", number="02-0000-5555", claimed_org="우체국"),
              call("check_link", url="https://epost.go.kr/redelivery"), call("get_orders")),
-        turn(call("quarantine_message", risk="medium", reason="링크가 있는데 발신 번호를 확인할 수 없음")),
+        turn(call("quarantine_message", risk="medium", reason="링크가 있는데 발신 번호를 확인할 수 없음"),
+             call("get_profile", section="guardians")),
+        turn(call("hold_for_digest", guardian_id="g_minsu", risk="medium", summary="번호를 확인할 수 없는 우체국 문자")),
         turn(card("우체국 문자인지 확인 중이에요", "확인될 때까지 주소를 누르지 마세요.")),
         turn(decide("warn", "medium", "공식 도메인이지만 발신 번호가 명부에 없음")),
     ],
@@ -142,6 +144,15 @@ VARIANT = {
         turn(decide("warn", "medium", "민수 정책상 medium도 즉시 알림")),
     ],
 }
+VARIANT["E16"] = [
+    turn(call("lookup_sender", number="02-0000-5555", claimed_org="우체국"),
+         call("check_link", url="https://epost.go.kr/redelivery"), call("get_orders")),
+    turn(call("quarantine_message", risk="medium", reason="링크가 있는데 발신 번호를 확인할 수 없음"),
+         call("get_profile", section="guardians")),
+    turn(call("notify_guardian", guardian_id="g_minsu", risk="medium", message="번호를 확인할 수 없는 우체국 문자")),
+    turn(card("우체국 문자인지 확인 중이에요", "확인될 때까지 주소를 누르지 마세요.")),
+    turn(decide("warn", "medium", "민수 정책상 medium도 즉시 알림")),
+]
 del VARIANT["E07"]  # 보류 항목이 없으면 관문이 침묵 처리하므로 모델이 불리지 않는다
 
 

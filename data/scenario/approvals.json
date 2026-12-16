@@ -39,6 +39,12 @@
       "reason": "애들 걱정하니까 이번 건 알리지 마"
     },
     {
+      "event_id": "E16",
+      "action": "notify_guardian",
+      "decision": "approve",
+      "_note": "variant_notify_all에서만 요청됨"
+    },
+    {
       "event_id": "E17",
       "action": "restore_message",
       "approver": "senior",
