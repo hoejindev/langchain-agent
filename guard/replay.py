@@ -36,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
         print("GOOGLE_API_KEY가 없어요. .env.example을 .env로 복사하고 키를 넣어 주세요.", file=sys.stderr)
         return 2
 
+    if _tracing_on() and not (os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY")):
+        print("LangSmith 키가 없어 추적을 끄고 진행해요. 켜려면 .env에 LANGSMITH_API_KEY를 넣어 주세요.")
+        for var in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
+            os.environ[var] = "false"
+
     from .agent import Guard, init_model
     from .approvals import ApprovalHandler
     from .render import render_html
@@ -53,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     write_json(run_dir / "run.json", {
         "run_id": run_id, "profile": args.profile, "model": model_name,
         "events": [e.id for e in events], "started_at": datetime.now().isoformat(timespec="seconds"),
-        "langsmith_project": os.getenv("LANGSMITH_PROJECT") if os.getenv("LANGSMITH_TRACING") else None,
+        "langsmith_project": os.getenv("LANGSMITH_PROJECT") if _tracing_on() else None,
     })
 
     print(f"재생 시작: {run_id} (모델 {model_name}, 이벤트 {len(events)}건)")
@@ -73,6 +78,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"카드 화면: {html}")
     print(f"채점: python score.py {run_dir}")
     return 0
+
+
+def _tracing_on() -> bool:
+    return any(os.getenv(v, "").lower() == "true"
+               for v in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"))
 
 
 def _point_latest(run_dir: Path) -> None:
