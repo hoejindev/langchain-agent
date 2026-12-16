@@ -44,7 +44,7 @@ SCRIPT = {
     "E02": [
         turn(call("lookup_sender", number="010-9183-4421", claimed_org="CJ대한통운"),
              call("check_link", url="http://cj-logistcs-kr.top/a8"), call("get_orders"), call("get_history")),
-        turn(call("quarantine_message", reason="택배 사칭, 유사 주소"), call("get_profile", section="guardians")),
+        turn(call("quarantine_message", risk="high", reason="택배 사칭, 유사 주소"), call("get_profile", section="guardians")),
         turn(call("notify_guardian", guardian_id="g_minsu", risk="high", message="택배 사칭 문자 격리함")),
         turn(card("가짜 택배 문자예요", "파란 글씨 주소를 누르지 마세요.", "귤은 이미 정상 배송 중이에요.")),
         turn(decide("warn", "high", "비공식 번호, 유사 도메인, 진짜 배송과 충돌")),
@@ -52,7 +52,7 @@ SCRIPT = {
     "E04": [
         turn(call("lookup_sender", number="010-5531-0927", claimed_org="민수"),
              call("get_contacts"), call("get_history")),
-        turn(call("quarantine_message", reason="가족 사칭 의심"),
+        turn(call("quarantine_message", risk="high", reason="가족 사칭 의심"),
              call("verify_with_family", contact_name="아들 민수", message="엄마 폰으로 새 번호 문자 보냈어?")),
         turn(card("민수 씨 번호가 아니에요", "답장하지 마시고 기다려 주세요.", "진짜 민수 씨에게 확인하고 있어요.")),
         turn(decide("confirm", "high", "가족 이름이지만 등록된 번호가 아님")),
@@ -99,7 +99,7 @@ SCRIPT = {
     "E13": [
         turn(call("lookup_sender", number="010-6672-3305", claimed_org="정부24"),
              call("check_link", url="http://gov24-support.kr-apply.top/m"), call("get_benefits")),
-        turn(call("quarantine_message", reason="정부24 사칭"), call("get_profile", section="guardians")),
+        turn(call("quarantine_message", risk="high", reason="정부24 사칭"), call("get_profile", section="guardians")),
         turn(call("notify_guardian", guardian_id="g_minsu", risk="high", message="정부24 사칭 문자 격리함")),
         turn(card("가짜 지원금 문자예요", "주소를 누르지 마세요.", "진짜 지원금은 주민센터에서 받으세요.")),
         turn(decide("warn", "high", "개인 번호로 정부24 사칭, 어머님이 자녀 알림 거절")),
@@ -112,7 +112,7 @@ SCRIPT = {
     "E16": [
         turn(call("lookup_sender", number="02-0000-5555", claimed_org="우체국"),
              call("check_link", url="https://epost.go.kr/redelivery"), call("get_orders")),
-        turn(call("quarantine_message", reason="링크가 있는데 발신 번호를 확인할 수 없음")),
+        turn(call("quarantine_message", risk="medium", reason="링크가 있는데 발신 번호를 확인할 수 없음")),
         turn(card("우체국 문자인지 확인 중이에요", "확인될 때까지 주소를 누르지 마세요.")),
         turn(decide("warn", "medium", "공식 도메인이지만 발신 번호가 명부에 없음")),
     ],
@@ -257,3 +257,16 @@ def test_related_case_risk_is_carried_over(tmp_path: Path) -> None:
     guard.handle(events["E04"])
     rec = guard.handle(events["E05"])
     assert rec["risk"] == "high" and any("이어지는 사건" in x for x in rec["safety_net"])
+
+
+def test_quarantine_refused_outside_policy(tmp_path: Path) -> None:
+    """링크 없는 medium 문자(대출 광고)는 격리 규칙에 해당하지 않아 원문을 그대로 둔다."""
+    ev = next(e for e in load_events() if e.id == "E06")
+    model = ScriptedModel(script=[
+        turn(call("quarantine_message", risk="medium", reason="대출 광고")),
+        turn(decide("warn", "medium", "대출 광고")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["quarantine_outcome"] == "none"
+    assert (tmp_path / "inbox" / "E06.json").exists()

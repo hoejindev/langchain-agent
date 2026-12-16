@@ -17,7 +17,7 @@ import re
 from langchain_core.tools import BaseTool, tool
 
 from .models import Card
-from .store import World, defang, dumps
+from .store import World, defang, dumps, extract_links
 
 GATED_TOOLS = (
     "restore_message",
@@ -81,21 +81,28 @@ def make_act_tools(world: World) -> list[BaseTool]:
         return "카드를 저장했어요." + note
 
     @tool
-    def quarantine_message(reason: str) -> str:
+    def quarantine_message(risk: str, reason: str) -> str:
         """지금 받은 문자를 격리함으로 옮긴다 (승인 없이 즉시). 원본은 지우지 않고 링크는 누를 수 없게 보관한다.
 
-        격리 대상: 위험도가 high이거나, 링크가 있는데 발신처를 확인할 수 없는 문자.
+        격리 대상: 위험도가 high이거나, 링크가 있는데 발신처를 확인할 수 없는 문자. 그 밖에는 격리하지 않는다.
 
         Args:
+            risk: 이 문자의 위험도 (none/low/medium/high)
             reason: 격리 이유 한 문장
         """
         ev = world.event
         if ev.type != "sms_received":
             return "실패: 문자 도착 이벤트에서만 격리할 수 있어요."
+        has_link = bool(extract_links(ev.text))
+        if not (risk == "high" or (has_link and not ctx.sender_verified(ev.sender))):
+            world.record_action("quarantine_message", {"risk": risk, "reason": reason}, "refused",
+                                reason="격리 규칙에 해당하지 않음")
+            return ("격리하지 않았어요: 격리 규칙(위험도 high, 또는 링크가 있는데 발신처를 확인할 수 없음)에 "
+                    "해당하지 않아요. 원문은 그대로 두고 카드로 안내하세요.")
         if world.trace.quarantined_by:  # type: ignore[union-attr]
             return "이미 격리했어요."
         rec = world.quarantine_event(ev, reason, by="agent")
-        world.record_action("quarantine_message", {"reason": reason}, "executed", approver=None)
+        world.record_action("quarantine_message", {"risk": risk, "reason": reason}, "executed", approver=None)
         return dumps({"quarantined": ev.id, "stored_as": rec["text_defanged"]})
 
     @tool
