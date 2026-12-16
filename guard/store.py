@@ -277,7 +277,14 @@ class World:
             tr.safety_net.append("미확인 발신처 + (high 위험 또는 링크) → 자동 격리")
 
         # 이어지는 사건이 있으면 위험도는 사건 단위로 본다 (낮춰 적었으면 사건의 위험도로 올린다).
+        # 단, 저녁 요약은 사건을 모아 보고하는 일이라 위험을 물려받지 않고,
+        # 이 이벤트 전에 이미 끝난(완료) 사건은 새 문자에 위험을 넘기지 않는다.
         rel = self.cases.get(decision.related_case_id or "")
+        if rel and ev.type == "scheduled":
+            rel = None
+        if rel and rel.get("status") == "완료":
+            tr.safety_net.append(f"이미 끝난 사건 {rel['case_id']}의 위험도는 물려받지 않음")
+            rel = None
         if rel and RISK_ORDER[rel["risk"]] > RISK_ORDER[decision.risk]:
             tr.safety_net.append(f"위험도 {decision.risk} → {rel['risk']} (이어지는 사건 {rel['case_id']}의 위험도)")
             decision = decision.model_copy(update={"risk": rel["risk"]})

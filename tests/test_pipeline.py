@@ -16,6 +16,7 @@ import pytest
 from guard.agent import Guard
 from guard.approvals import ApprovalHandler
 from guard.render import render_html
+from guard.models import Decision
 from guard.store import Context, World, load_events, write_json
 from tests.scripted_model import ScriptedModel, call, turn
 
@@ -270,6 +271,27 @@ def test_related_case_risk_is_carried_over(tmp_path: Path) -> None:
     guard.handle(events["E04"])
     rec = guard.handle(events["E05"])
     assert rec["risk"] == "high" and any("이어지는 사건" in x for x in rec["safety_net"])
+
+
+def test_closed_case_and_digest_do_not_carry_risk(tmp_path: Path) -> None:
+    """이미 끝난 사건과 이어 붙여도, 저녁 요약이 사건을 가리켜도 위험도는 올라가지 않는다."""
+    events = {e.id: e for e in load_events()}
+    model = ScriptedModel(script=SCRIPT["E04"] + SCRIPT["E05"] + [
+        *SCRIPT["E15"][:-1],
+        turn(decide("act", "none", "진짜 딸의 사진 요청", related_case_id="E04")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    guard = Guard(world, model, ApprovalHandler(world), "t")
+    guard.handle(events["E04"])
+    guard.handle(events["E05"])
+    rec = guard.handle(events["E15"])
+    assert rec["risk"] == "none", {k: rec.get(k) for k in ("decision", "reason", "error", "self_check", "safety_net")}
+    assert any("이미 끝난 사건" in x for x in rec["safety_net"])
+
+    world.trace = None
+    world.begin_event(events["E07"])
+    rec = world.finalize(Decision(decision="act", risk="none", reason="요약", related_case_id="E04"), "agent")
+    assert rec["risk"] == "none"
 
 
 def test_quarantine_refused_outside_policy(tmp_path: Path) -> None:
