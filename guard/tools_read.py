@@ -53,8 +53,15 @@ def make_read_tools(world: World) -> list[BaseTool]:
                 result["claimed_family_registered_numbers"] = [c["phone"] for c in family]
                 result["number_matches_claimed_family"] = number in [c["phone"] for c in family]
         result["assessment"] = _assess_sender(result)
-        world.record_read("lookup_sender", {"number": number, "claimed_org": claimed_org},
-                          ["known_senders", "contacts", "senior.banks"])
+        sources = ["known_senders", "contacts", "senior.banks"]
+        if not result["verified"]:
+            # 확인할 수 없는 발신처: 어머님이 전에 속을 뻔한 일을 같이 보여 줘서 경고 강도를 정하게 한다
+            result["past_incidents"] = ctx.history
+            sources.append("history")
+        if my_bank:
+            result["bank_alert_threshold_krw"] = ctx.senior["preferences"].get("bank_alert_threshold_krw")
+            sources.append("senior.preferences")
+        world.record_read("lookup_sender", {"number": number, "claimed_org": claimed_org}, sources)
         return dumps(result)
 
     @tool
@@ -111,9 +118,11 @@ def make_read_tools(world: World) -> list[BaseTool]:
 
     @tool
     def get_benefits() -> str:
-        """구청·정부 복지 지원 사업 목록과 자격 조건, 신청 방법."""
-        world.record_read("get_benefits", {}, ["benefits"])
-        return dumps(ctx.benefits)
+        """구청·정부 복지 지원 사업 목록과 자격 조건, 신청 방법. 사업마다 어머님의 자격 판정을 함께 돌려준다."""
+        programs = [{**b, "for_this_senior": _eligibility(ctx.senior, b["eligibility"])} for b in ctx.benefits]
+        world.record_read("get_benefits", {},
+                          ["benefits", "senior.age", "senior.residence", "senior.welfare"])
+        return dumps(programs)
 
     @tool
     def get_profile(
@@ -168,14 +177,53 @@ def make_read_tools(world: World) -> list[BaseTool]:
             hay = f"{c.get('text') or ''}{c.get('summary') or ''}{c.get('sender') or ''}".replace(" ", "")
             if q and q not in hay:
                 continue
-            rows.append({k: c.get(k) for k in (
+            row = {k: c.get(k) for k in (
                 "case_id", "event_ids", "sender", "text", "risk", "decision", "status",
-                "quarantined", "guardian", "summary")})
-        world.record_read("find_cases", {"query": query, "only_quarantined": only_quarantined}, ["state"])
+                "quarantined", "guardian", "summary")}
+            if c["quarantined"]:
+                official = ctx.sender_by_number(c.get("sender"))
+                row["sender_verified"] = ctx.sender_verified(c.get("sender"))
+                row["sender_official_org"] = official["org"] if official else None
+                row["link_domains"] = [domain_of(u) for u in c.get("links") or []]
+                row["restore_approver"] = _restore_approver(ctx.senior, c["risk"])
+            rows.append(row)
+        sources = ["state"]
+        if any(r["quarantined"] for r in rows):
+            sources += ["known_senders", "senior.safety"]
+        world.record_read("find_cases", {"query": query, "only_quarantined": only_quarantined}, sources)
         return dumps(rows)
 
     return [lookup_sender, check_link, get_contacts, get_orders, get_calendar,
             get_benefits, get_profile, get_history, find_cases]
+
+
+def _eligibility(senior: dict, rule: dict) -> dict:
+    """사업의 자격 조건을 어머님 프로필과 하나씩 대조한다."""
+    checks = []
+    if "district" in rule:
+        checks.append(("사는 곳", senior["residence"]["district"] == rule["district"],
+                       f"{senior['residence']['district']} (조건 {rule['district']})"))
+    if "min_age" in rule:
+        checks.append(("최소 나이", senior["age"] >= rule["min_age"], f"{senior['age']}세 (조건 {rule['min_age']}세 이상)"))
+    if "max_age" in rule:
+        checks.append(("최대 나이", senior["age"] <= rule["max_age"], f"{senior['age']}세 (조건 {rule['max_age']}세 이하)"))
+    if "basic_pension_recipient" in rule:
+        mine = senior["welfare"].get("basic_pension_recipient")
+        checks.append(("기초연금", mine == rule["basic_pension_recipient"], f"수급 {'예' if mine else '아니오'}"))
+    unknown = [k for k in rule if k not in ("district", "min_age", "max_age", "basic_pension_recipient")]
+    failed = [f"{name}: {detail}" for name, ok, detail in checks if not ok]
+    return {
+        "eligible": not failed and not unknown,
+        "failed": failed,
+        "met": [f"{name}: {detail}" for name, ok, detail in checks if ok],
+        "unknown": unknown,
+    }
+
+
+def _restore_approver(senior: dict, risk: str) -> str:
+    safety = senior.get("safety", {})
+    who = safety.get("restore_approval", {}).get(risk, "senior")
+    return f"자녀({safety.get('restore_guardian_id', 'g_minsu')})" if who == "guardian" else "어머님"
 
 
 def _assess_sender(r: dict) -> str:
