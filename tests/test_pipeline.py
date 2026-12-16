@@ -288,3 +288,36 @@ def test_model_error_resumes_without_repeating_actions(tmp_path: Path, fail_at: 
     assert rec["decision"] == "warn" and rec["guardian_outcome"] == "request_approval_then_immediate"
     assert [a["tool"] for a in rec["actions"]].count("notify_guardian") == 1
     assert rec["card"] is not None
+
+
+def test_self_check_fills_in_missing_family_verification(tmp_path: Path) -> None:
+    """confirm이라고 답해 놓고 확인 문자를 안 보내면, 자기 점검이 짚어 주고 에이전트가 보완한다."""
+    ev = next(e for e in load_events() if e.id == "E04")
+    model = ScriptedModel(script=[
+        turn(call("lookup_sender", number="010-5531-0927", claimed_org="민수"), call("get_contacts")),
+        turn(call("quarantine_message", risk="high", reason="가족 사칭 의심")),
+        turn(card("민수 씨 번호가 아니에요", "답장하지 마세요.")),
+        turn(decide("confirm", "high", "등록되지 않은 번호")),
+        # 자기 점검 뒤
+        turn(call("verify_with_family", contact_name="이민수", message="새 번호로 문자 보냈어?")),
+        turn(decide("confirm", "high", "등록되지 않은 번호, 진짜 민수에게 확인 중")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["self_check"] and not rec["self_check_after"]
+    assert rec["guardian_outcome"] == "request_approval_then_verify_real_number"
+    assert "confirm이면 verify_with_family" in model.seen[4][-1].content
+
+
+def test_self_check_rejects_confirm_for_saved_family_number(tmp_path: Path) -> None:
+    ev = next(e for e in load_events() if e.id == "E15")
+    model = ScriptedModel(script=[
+        turn(call("lookup_sender", number="010-0000-2002")),
+        turn(decide("confirm", "none", "사진 요청")),
+        turn(card("따님이 귤 사진을 보내 달래요", "① 문자 창 왼쪽 + 누르기", "② 카메라 누르기", "③ 찍고 보내기")),
+        turn(decide("act", "none", "진짜 딸의 부탁, 사용법 안내")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert rec["decision"] == "act" and rec["card"] is not None
+    assert any("저장된 연락처" in x for x in rec["self_check"])

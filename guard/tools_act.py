@@ -149,6 +149,7 @@ def make_act_tools(world: World) -> list[BaseTool]:
             reason: 되돌리는 이유
         """
         if case_id not in world.cases:
+            _mark_failed(world, "restore_message", f"실패: 사건 {case_id}가 없어요.")
             return f"실패: 사건 {case_id}가 없어요."
         restored = world.restore_case(case_id)
         world.trace.restored_case = case_id  # type: ignore[union-attr]
@@ -166,6 +167,7 @@ def make_act_tools(world: World) -> list[BaseTool]:
         """
         g = ctx.guardian(guardian_id)
         if g is None:
+            _mark_failed(world, "notify_guardian", f"실패: 자녀 {guardian_id}가 없어요.")
             return f"실패: 자녀 {guardian_id}가 없어요."
         world.write_outbox(f"notify-{guardian_id}", {
             "to": g["phone"], "name": g["name"], "risk": risk, "message": defang(message)})
@@ -180,9 +182,9 @@ def make_act_tools(world: World) -> list[BaseTool]:
             contact_name: 연락처에 저장된 이름 (예: "아들 민수")
             message: 보낼 확인 내용
         """
-        c = next((c for c in ctx.contacts
-                  if c["type"] == "family" and (contact_name in c["name"] or c["name"] in contact_name)), None)
+        c = _find_family(ctx.contacts, contact_name)
         if c is None:
+            _mark_failed(world, "verify_with_family", f"실패: 가족 연락처에서 '{contact_name}'를 찾지 못했어요. get_contacts로 이름을 확인하세요.")
             return f"실패: 가족 연락처에서 '{contact_name}'를 찾지 못했어요. get_contacts로 이름을 확인하세요."
         world.write_outbox("verify", {"to": c["phone"], "name": c["name"], "message": defang(message)})
         _mark_executed(world, "verify_with_family", {"to": c["phone"]})
@@ -199,6 +201,7 @@ def make_act_tools(world: World) -> list[BaseTool]:
         """
         item = next((e for e in world.calendar if e["event_id"] == event_id), None)
         if item is None:
+            _mark_failed(world, "update_calendar", f"실패: 일정 {event_id}가 없어요.")
             return f"실패: 일정 {event_id}가 없어요."
         old_start, old_end = item["start"], item["end"]
         if new_end is None:
@@ -233,6 +236,7 @@ def make_act_tools(world: World) -> list[BaseTool]:
         g = ctx.guardian(guardian_id)
         holds = world.pending_holds(guardian_id)
         if g is None or not holds:
+            _mark_failed(world, "send_digest", "보낼 보류 항목이 없어요.")
             return "보낼 보류 항목이 없어요."
         world.write_outbox(f"digest-{guardian_id}", {
             "to": g["phone"], "name": g["name"],
@@ -245,6 +249,29 @@ def make_act_tools(world: World) -> list[BaseTool]:
 
     return [write_card, quarantine_message, hold_for_digest, restore_message, notify_guardian,
             verify_with_family, update_calendar, add_reminder, send_digest]
+
+
+def _find_family(contacts: list[dict], name: str) -> dict | None:
+    """'민수', '아들 민수', '이민수', '010-0000-2001' 모두 같은 사람으로 찾는다."""
+    key = name.replace(" ", "")
+    family = [c for c in contacts if c["type"] == "family"]
+    for c in family:
+        stored = c["name"].replace(" ", "")
+        given = stored.split("아들")[-1].split("딸")[-1]  # '아들민수' → '민수'
+        if key == c["phone"] or key in stored or stored in key or (len(given) >= 2 and given in key):
+            return c
+    return None
+
+
+def _mark_failed(world: World, tool_name: str, reason: str) -> None:
+    """승인은 됐지만 실행에 실패한 행동을 '실패'로 기록한다."""
+    tr = world.trace
+    assert tr is not None
+    for a in reversed(tr.actions):
+        if a["tool"] == tool_name and a["status"] == "approved":
+            a["status"] = "failed"
+            a["reason"] = reason
+            return
 
 
 def _mark_executed(world: World, tool_name: str, result: dict) -> None:
