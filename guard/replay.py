@@ -51,7 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     ctx = Context.load(args.profile)
     world = World(ctx, run_dir)
-    model = init_model(model_name, config.temperature(), config.requests_per_minute())
+    model = init_model(model_name, config.temperature(), config.requests_per_minute(),
+                       thinking=config.thinking_level(), timeout_s=config.timeout_seconds())
     guard = Guard(world, model, ApprovalHandler(world, "interactive" if args.interactive else "replay"), run_id,
                   verbose=not args.quiet)
 

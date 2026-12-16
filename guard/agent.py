@@ -28,13 +28,18 @@ from .tools_read import make_read_tools
 MAX_RESUMES = 8
 
 
-def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0) -> BaseChatModel:
+def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0, thinking: str | None = "low",
+               timeout_s: float = 60.0, max_retries: int = 2) -> BaseChatModel:
     """'제공자:모델' 문자열로 모델을 만든다. 무료 등급 한도에 맞춰 호출 속도를 제한한다."""
     from langchain.chat_models import init_chat_model
     from langchain_core.rate_limiters import InMemoryRateLimiter
 
     limiter = InMemoryRateLimiter(requests_per_second=rpm / 60.0, check_every_n_seconds=0.2, max_bucket_size=1)
-    return init_chat_model(name, temperature=temperature, rate_limiter=limiter, max_retries=6, timeout=120)
+    kwargs: dict[str, Any] = {"temperature": temperature, "rate_limiter": limiter,
+                              "max_retries": max_retries, "timeout": timeout_s}
+    if name.startswith("google_genai:") and thinking:
+        kwargs["thinking_level"] = thinking  # 생각을 짧게 해서 응답 지연을 줄인다
+    return init_chat_model(name, **kwargs)
 
 
 class Progress(BaseCallbackHandler):

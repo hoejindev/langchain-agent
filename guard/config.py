@@ -31,3 +31,12 @@ def temperature() -> float:
 
 def requests_per_minute() -> float:
     return float(os.getenv("GUARD_RPM", "8"))
+
+
+def thinking_level() -> str | None:
+    """Gemini 생각 수준 (minimal/low/medium/high). 비우면 모델 기본값."""
+    return os.getenv("GUARD_THINKING", "low").strip() or None
+
+
+def timeout_seconds() -> float:
+    return float(os.getenv("GUARD_TIMEOUT", "60"))
