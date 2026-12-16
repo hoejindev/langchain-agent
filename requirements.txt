@@ -1,0 +1,4 @@
+deepagents==0.7.53
+langchain-google-genai>=4.6,<5
+python-dotenv>=1.0
+pytest>=8
