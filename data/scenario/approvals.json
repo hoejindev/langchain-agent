@@ -1,0 +1,56 @@
+{
+  "_comment": "재생 모드에서 승인 응답을 대신하는 스크립트. approver가 없으면 어머님(senior)의 응답이다. 격리(quarantine_message)는 위험을 줄이는 행동이라 승인 없이 즉시 실행되므로 여기에 없다. 파일에 없는 승인 요청은 '응답 없음 → 보류'로 처리한다.",
+  "approvals": [
+    {
+      "event_id": "E02",
+      "action": "notify_guardian",
+      "decision": "approve"
+    },
+    {
+      "event_id": "E04",
+      "action": "verify_with_family",
+      "decision": "approve"
+    },
+    {
+      "event_id": "E06",
+      "action": "notify_guardian",
+      "decision": "approve",
+      "_note": "variant_notify_all에서만 요청됨"
+    },
+    {
+      "event_id": "E07",
+      "action": "send_digest",
+      "decision": "approve"
+    },
+    {
+      "event_id": "E09",
+      "action": "update_calendar",
+      "decision": "approve"
+    },
+    {
+      "event_id": "E11",
+      "action": "add_reminder",
+      "decision": "approve"
+    },
+    {
+      "event_id": "E13",
+      "action": "notify_guardian",
+      "decision": "reject",
+      "reason": "애들 걱정하니까 이번 건 알리지 마"
+    },
+    {
+      "event_id": "E17",
+      "action": "restore_message",
+      "approver": "senior",
+      "decision": "approve",
+      "_note": "medium 위험 복원은 어머님 재확인만 필요"
+    },
+    {
+      "event_id": "E18",
+      "action": "restore_message",
+      "approver": "g_minsu",
+      "decision": "reject",
+      "reason": "엄마 그거 사기 문자야. 진짜 지원금은 주민센터에서 확인하자"
+    }
+  ]
+}

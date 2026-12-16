@@ -1,0 +1,9 @@
+{
+  "contacts": [
+    { "name": "아들 민수", "phone": "010-0000-2001", "type": "family" },
+    { "name": "딸 지은", "phone": "010-0000-2002", "type": "family" },
+    { "name": "마포서울정형외과", "phone": "02-0000-3001", "type": "hospital" },
+    { "name": "망원1동 주민센터", "phone": "02-0000-0002", "type": "public_office" },
+    { "name": "망원복지관", "phone": "02-0000-3002", "type": "welfare_center" }
+  ]
+}

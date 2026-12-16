@@ -1,0 +1,32 @@
+{
+  "_comment": "마포구 복지 사업 목록(가상). 구청 문자의 진위와 자격을 대조하는 데 쓴다.",
+  "programs": [
+    {
+      "program_id": "BEN-HEAT-2026",
+      "name": "2026 동절기 어르신 난방비 지원",
+      "agency": "마포구청",
+      "eligibility": {
+        "district": "마포구",
+        "min_age": 65,
+        "basic_pension_recipient": true
+      },
+      "benefit": "1회 10만원",
+      "how_to_apply": "주소지 동 주민센터 방문, 신분증 지참",
+      "deadline": "2026-12-31"
+    },
+    {
+      "program_id": "BEN-YOUTH-RENT-2026",
+      "name": "2026 청년 월세 한시 특별지원",
+      "agency": "마포구청",
+      "eligibility": {
+        "district": "마포구",
+        "min_age": 19,
+        "max_age": 34,
+        "homeless": true
+      },
+      "benefit": "월 최대 20만원, 12개월",
+      "how_to_apply": "복지로 온라인 신청",
+      "deadline": "2026-12-31"
+    }
+  ]
+}

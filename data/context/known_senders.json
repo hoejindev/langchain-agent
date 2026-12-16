@@ -1,0 +1,10 @@
+{
+  "_comment": "공식 발신처 명부. 번호는 모두 가상의 자리표시자다. 도메인은 해당 기관의 공식 도메인을 가정한다.",
+  "senders": [
+    { "org": "CJ대한통운", "category": "courier", "numbers": ["1500-0101"], "domains": ["cjlogistics.com"] },
+    { "org": "NH농협은행", "category": "bank", "numbers": ["1500-0201"], "domains": ["nonghyup.com"] },
+    { "org": "우체국", "category": "bank", "numbers": ["1500-0202"], "domains": ["epost.go.kr"] },
+    { "org": "마포구청", "category": "government", "numbers": ["02-0000-0001"], "domains": ["mapo.go.kr"] },
+    { "org": "정부24", "category": "government", "numbers": [], "domains": ["gov.kr"] }
+  ]
+}

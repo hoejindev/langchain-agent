@@ -1,0 +1,16 @@
+{
+  "_comment": "어머님 앞으로 오는 배송. 가족이 공유한 주문 정보.",
+  "orders": [
+    {
+      "order_id": "ORD-1001",
+      "ordered_by": "딸 지은",
+      "ordered_at": "2026-12-13T21:10:00+09:00",
+      "item": "제주 감귤 5kg",
+      "courier": "CJ대한통운",
+      "tracking_no": "6012-3456-7890",
+      "recipient": "김순자",
+      "expected_delivery": "2026-12-16",
+      "status": "배송중"
+    }
+  ]
+}
