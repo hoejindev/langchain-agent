@@ -332,3 +332,34 @@ def test_self_check_rejects_confirm_for_saved_family_number(tmp_path: Path) -> N
     rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
     assert rec["decision"] == "act" and rec["card"] is not None
     assert any("저장된 연락처" in x for x in rec["self_check"])
+
+
+def test_read_tools_bring_related_evidence(tmp_path: Path) -> None:
+    """모르는 번호는 과거 이력을, 거래 은행은 알림 기준을, 지원금은 자격 판정을 함께 돌려준다."""
+    from guard.tools_read import make_read_tools
+    world = World(Context.load("base"), tmp_path)
+    world.begin_event(load_events()[0])
+    t = {x.name: x for x in make_read_tools(world)}
+    unknown = json.loads(t["lookup_sender"].invoke({"number": "010-9183-4421", "claimed_org": "CJ대한통운"}))
+    assert unknown["past_incidents"] and "history" in world.trace.sources
+    bank = json.loads(t["lookup_sender"].invoke({"number": "1500-0201"}))
+    assert bank["bank_alert_threshold_krw"] == 100000
+    benefits = {b["program_id"]: b["for_this_senior"] for b in json.loads(t["get_benefits"].invoke({}))}
+    assert benefits["BEN-HEAT-2026"]["eligible"] is True
+    assert benefits["BEN-YOUTH-RENT-2026"]["eligible"] is False
+    assert {"senior.age", "senior.residence", "senior.welfare"} <= world.trace.sources
+
+
+def test_self_check_asks_for_device_before_how_to_steps(tmp_path: Path) -> None:
+    ev = next(e for e in load_events() if e.id == "E15")
+    model = ScriptedModel(script=[
+        turn(call("lookup_sender", number="010-0000-2002")),
+        turn(card("따님이 귤 사진을 보내 달래요", "① 문자 창 왼쪽 + 누르기", "② 카메라 누르기", "③ 찍고 보내기")),
+        turn(decide("act", "none", "진짜 딸의 부탁")),
+        turn(call("get_profile", section="device")),
+        turn(decide("act", "none", "진짜 딸의 부탁, 갤럭시 기본 메시지 앱 기준 안내")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert any("기종" in x for x in rec["self_check"]) and not rec["self_check_after"]
+    assert "senior.device" in rec["sources_read"]
