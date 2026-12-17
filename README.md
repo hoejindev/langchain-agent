@@ -116,6 +116,7 @@ data/                       시나리오 데이터 (자세한 설명은 data/REA
 - [x] 에이전트 구현 (`guard/`), 채점기 (`score.py`), 카드 화면 (`cards.html`), 배관 테스트
 - [x] Gemini로 실제 재생, 프롬프트 다듬기 (기본 프로필 18/18, `gemini-3.1-flash-lite`)
 - [x] 실행 기록 도구와 사례 선별 (`guard/records.py`), Deep Agents 범위·한계 문서
-- [x] LangSmith 추적을 켠 실행 기록 6건 (`records/20261217-153635-base/`)
+- [x] LangSmith 추적을 켠 실행 기록 6건 (`records/20261217-153635-base/`, 18/18)
+- [x] 개인화 변형 실측 18/18, 달라진 3건 기록 (`records/20261217-162411-notify_all/`)
 - [x] 설명서 10쪽, 3분 영상 시나리오
 - [ ] 3분 영상 촬영
