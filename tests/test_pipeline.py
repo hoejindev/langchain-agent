@@ -398,3 +398,16 @@ def test_daily_quota_stops_instead_of_retrying(tmp_path: Path) -> None:
     with pytest.raises(DailyQuotaExhausted):
         Guard(world, model, ApprovalHandler(world), "t").handle(ev)
     assert not (tmp_path / "decisions.jsonl").exists()
+
+
+def test_reply_to_verification_is_linked(tmp_path: Path) -> None:
+    """모델이 related_case_id를 빠뜨려도, 확인 문자를 보낸 번호의 답장은 그 사건에 이어져 위험도를 물려받는다."""
+    events = {e.id: e for e in load_events()}
+    e05 = list(SCRIPT["E05"])
+    e05[-1] = turn(decide("act", "none", "진짜 민수의 답장"))
+    world = World(Context.load("base"), tmp_path)
+    guard = Guard(world, ScriptedModel(script=SCRIPT["E04"] + e05), ApprovalHandler(world), "t")
+    guard.handle(events["E04"])
+    rec = guard.handle(events["E05"])
+    assert rec["related_case_id"] == "E04" and rec["risk"] == "high"
+    assert "awaiting_reply_from" not in world.cases["E04"] and world.cases["E04"]["status"] == "완료"

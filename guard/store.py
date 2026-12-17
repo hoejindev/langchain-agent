@@ -276,6 +276,17 @@ class World:
             self.quarantine_event(ev, "격리 규칙(senior.safety.auto_quarantine)에 따른 자동 격리", by="safety_net")
             tr.safety_net.append("미확인 발신처 + (high 위험 또는 링크) → 자동 격리")
 
+        # 확인 문자를 보낸 진짜 가족 번호에서 온 답장은 그 사건과 이어진다 (모델이 이어 붙이지 않았어도).
+        if ev.type == "sms_received" and not decision.related_case_id:
+            waiting = next((c for c in self.cases.values()
+                            if c.get("awaiting_reply_from") == ev.sender and c.get("status") != "완료"), None)
+            if waiting:
+                tr.safety_net.append(f"확인 문자를 보낸 번호의 답장 → 사건 {waiting['case_id']}에 연결")
+                decision = decision.model_copy(update={
+                    "related_case_id": waiting["case_id"],
+                    "related_case_status": decision.related_case_status or "완료",  # 답장으로 확인이 끝남
+                })
+
         # 이어지는 사건이 있으면 위험도는 사건 단위로 본다 (낮춰 적었으면 사건의 위험도로 올린다).
         # 단, 저녁 요약은 사건을 모아 보고하는 일이라 위험을 물려받지 않고,
         # 이 이벤트 전에 이미 끝난(완료) 사건은 새 문자에 위험을 넘기지 않는다.
@@ -363,6 +374,11 @@ class World:
 
         if tr.calendar_diff:
             case["calendar_diff"] = tr.calendar_diff
+        verify = next((a for a in tr.actions if a["tool"] == "verify_with_family" and a["status"] == "executed"), None)
+        if verify and (verify.get("result") or {}).get("to"):
+            case["awaiting_reply_from"] = verify["result"]["to"]
+        elif ev.sender and case.get("awaiting_reply_from") == ev.sender:
+            case.pop("awaiting_reply_from")  # 답장을 받았으니 더 기다리지 않는다
         outcome = self.guardian_outcome()
         if outcome != "none":
             case["guardian"] = outcome
