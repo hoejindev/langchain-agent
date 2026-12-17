@@ -443,3 +443,28 @@ def test_card_refuses_delete_wording(tmp_path: Path) -> None:
     saved = json.loads((tmp_path / "cards" / "E02.json").read_text(encoding="utf-8"))
     assert saved["lines"][-1] == "이 문자는 안전하게 따로 보관했어요."
     assert not model.script
+
+
+SCENES = [
+    ("base", ["E01", "E02", "E03"]),        # 행동: 가짜 택배 격리, 승인 뒤 자녀 알림, 재발송은 관문이 격리
+    ("base", ["E04", "E05"]),               # 확인: 가족 사칭 → 진짜 번호 확인 → 답장으로 사건 종료
+    ("base", ["E06", "E07"]),               # 보류: 대출 광고를 저녁 요약으로 미룸 → 요약 전송
+    ("base", ["E09", "E10"]),               # 정정·중복: 달력 수정 → 재발송은 침묵
+    ("base", ["E13", "E18"]),               # 거절: 알림 거절, 복원 요청을 아들이 거절
+    ("notify_all", ["E06", "E07", "E16"]),  # 개인화: 같은 문자가 즉시 알림으로 바뀜
+]
+
+
+@pytest.mark.parametrize("profile,ids", SCENES)
+def test_review_scenes_reproduce_alone(tmp_path: Path, profile: str, ids: list[str]) -> None:
+    """README의 '심사용 재현' 묶음은 전체 18건 없이 그 이벤트만 돌려도 정답과 같게 처리된다."""
+    script = SCRIPT if profile == "base" else VARIANT
+    events = [e for e in load_events() if e.id in ids]
+    model = ScriptedModel(script=[m for e in events for m in script.get(e.id, [])])
+    world = World(Context.load(profile), tmp_path)
+    guard = Guard(world, model, ApprovalHandler(world), "test")
+    recs = [guard.handle(e) for e in events]
+    assert not model.script
+    exp = score.expected_for(profile)
+    failed = {r["event_id"]: s["notes"] for r in recs if not (s := score.score_record(r, exp[r["event_id"]]))["pass"]}
+    assert not failed, failed
