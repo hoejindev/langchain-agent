@@ -28,6 +28,7 @@ cp .env.example .env        # GOOGLE_API_KEY(필수), LANGSMITH_API_KEY(선택)�
 ```bash
 python -m guard.replay --profile base          # 시나리오 18건 재생
 python score.py runs/latest                    # 정답지와 비교
+python -m guard.records runs/latest            # 제출용 핵심 실행 기록 → records/<run_id>/
 ```
 
 - 결과는 `runs/<시각>-<프로필>/`에 남는다. `cards.html`을 브라우저로 열면 들어온 문자, 어머님 화면의 카드, 처리 기록이 한 줄씩 보인다.
@@ -63,6 +64,7 @@ python score.py runs/latest                    # 정답지와 비교
 | `guard/approvals.py` | 승인 처리기. 자녀 알림 정책 검사, 복원 승인자(medium→어머님, high→민수) 결정 |
 | `guard/store.py` | 자료 로딩, 사건 저장소, 문자함·격리함, 결정 로그, 안전망 |
 | `guard/render.py` | `cards.html` (어머님 화면 카드) |
+| `guard/records.py` | 제출용 핵심 실행 기록. 실행 폴더에서 사례 6건(행동·확인·정정·보류·승인 거절·침묵)을 뽑아 문서로 정리 |
 | `score.py` | 채점기. 판단·위험도·자녀 알림·원문 처리·필수 자료·카드·요약·달력을 정답지와 비교 |
 
 실행 폴더 안에는 `decisions.jsonl`(이벤트별 입력, 읽은 자료, 요청·승인·실행한 행동, 최종 판단, 이유), `cases.json`, `state.json`, `inbox/`, `quarantine/`, `cards/`, `outbox/`, `cards.html`, `score.md`가 생긴다.
@@ -74,7 +76,9 @@ guard/                      에이전트 코드
 tests/                      대본 모델로 하는 배관 테스트
 score.py                    채점기
 docs/
-  architecture-design.pdf   구조 설계서 (구조도, 순서도, 시퀀스, 상태도, 도구, 데이터 모델)
+  architecture-design.pdf   구조 설계서 (구조도, 순서도, 시퀀스, 상태도, 도구, 데이터 모델, 역할 구분 부록)
+  deep-agents-scope.md      Deep Agents가 수행한 단계, 기존 자산과 새로 구현한 범위, 알려진 한계
+records/                    제출용 핵심 실행 기록 (records/README.md)
 data/                       시나리오 데이터 (자세한 설명은 data/README.md)
   profiles/                 어르신·자녀 프로필, 개인화 변형
   context/                  읽기 도구가 조회하는 자료 (연락처, 발신처 명부, 주문, 달력, 지원금 등)
@@ -88,5 +92,7 @@ data/                       시나리오 데이터 (자세한 설명은 data/REA
 - [x] 기획, 시나리오 데이터, 정답지
 - [x] 구조 설계 (`docs/architecture-design.pdf`)
 - [x] 에이전트 구현 (`guard/`), 채점기 (`score.py`), 카드 화면 (`cards.html`), 배관 테스트
-- [ ] Gemini로 실제 재생, 프롬프트 다듬기, 실행 기록 5건 이상 선별
+- [x] Gemini로 실제 재생, 프롬프트 다듬기 (기본 프로필 17/18)
+- [x] 실행 기록 도구와 사례 선별 (`guard/records.py`), Deep Agents 범위·한계 문서
+- [ ] 최신 코드로 LangSmith 추적을 켜고 다시 실행해 `records/`에 실행 기록 추가
 - [ ] 설명서 10쪽, 3분 영상

@@ -411,3 +411,19 @@ def test_reply_to_verification_is_linked(tmp_path: Path) -> None:
     rec = guard.handle(events["E05"])
     assert rec["related_case_id"] == "E04" and rec["risk"] == "high"
     assert "awaiting_reply_from" not in world.cases["E04"] and world.cases["E04"]["status"] == "완료"
+
+
+def test_records_cover_required_case_kinds(tmp_path: Path) -> None:
+    """제출용 실행 기록은 행동·침묵·보류·승인 거절 사례를 모두 담고, 입력부터 승인 결과까지 따라갈 수 있다."""
+    from guard.records import build
+
+    run_dir, _ = _replay(tmp_path / "run", "base", SCRIPT)
+    score.main(["score.py", str(run_dir)])
+    out = build(run_dir, tmp_path / "records")
+    index = (out / "README.md").read_text(encoding="utf-8")
+    for kind in ("행동", "침묵", "보류", "승인 거절"):
+        assert f"| {kind} |" in index or f"| {kind} · " in index, kind
+    assert index.count("](0") >= 5 and "18/18" in index
+    reject = (out / "05-reject-restore.md").read_text(encoding="utf-8")
+    assert "승인자 아들 민수" in reject and "거절됨" in reject and "LangSmith run id" in reject
+    assert len((out / "decisions.jsonl").read_text(encoding="utf-8").splitlines()) == 12
