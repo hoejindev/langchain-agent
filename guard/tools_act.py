@@ -33,6 +33,9 @@ _LINKISH = re.compile(
     re.IGNORECASE,
 )
 
+# 지킴이는 문자를 지우지 않는다. 위험한 문자는 격리함에 보관하므로 카드도 '삭제'를 말하면 안 된다.
+_DELETE_WORDS = re.compile(r"삭제|지우|지워|지운")
+
 
 def make_act_tools(world: World) -> list[BaseTool]:
     ctx = world.ctx
@@ -55,6 +58,9 @@ def make_act_tools(world: World) -> list[BaseTool]:
         joined = " ".join([title, *lines])
         if _LINKISH.search(joined):
             return "실패: 카드에 인터넷 주소를 넣을 수 없어요. 주소를 빼고 다시 쓰세요."
+        if _DELETE_WORDS.search(joined):
+            return ("실패: 지킴이는 문자를 지우지 않고 격리함에 보관해요. '삭제하세요'나 '지우겠습니다' 대신, "
+                    "격리했으면 '안전하게 따로 보관했어요', 아니면 '누르지 마세요'처럼 쓰세요.")
         replaced: dict[str, str] = {}
         terms: dict[str, str] = prefs.get("avoid_terms", {})
 
