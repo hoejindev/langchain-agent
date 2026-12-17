@@ -91,6 +91,15 @@ def _describe(tool_call: dict, state: Any, runtime: Any) -> str:
     return f"{name} {a}"
 
 
+class DailyQuotaExhausted(RuntimeError):
+    """하루 무료 호출량을 다 써서 기다려도 풀리지 않는 오류. 재생을 바로 멈춘다."""
+
+
+def is_daily_quota(exc: BaseException) -> bool:
+    text = str(exc)
+    return "RESOURCE_EXHAUSTED" in text and ("PerDay" in text or "per day" in text.lower())
+
+
 class Guard:
     def __init__(self, world: World, model: BaseChatModel | str, approvals: ApprovalHandler, run_id: str,
                  verbose: bool = False):
@@ -203,6 +212,8 @@ class Guard:
                         break
                 return None, retries
             except Exception as exc:  # 모델 오류: 잠시 기다렸다 이어서 시도하고, 끝내 안 되면 보류로 기록한다
+                if is_daily_quota(exc):
+                    raise DailyQuotaExhausted(str(exc)[:300]) from exc
                 error = f"{type(exc).__name__}: {str(exc)[:500]}"
                 if retries >= EVENT_RETRIES:
                     return error, retries

@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         for var in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
             os.environ[var] = "false"
 
-    from .agent import Guard, init_model
+    from .agent import DailyQuotaExhausted, Guard, init_model
     from .approvals import ApprovalHandler
     from .render import render_html
 
@@ -68,7 +68,15 @@ def main(argv: list[str] | None = None) -> int:
     for ev in events:
         if not args.quiet:
             print(f"  {ev.id} 처리 중…", flush=True)
-        rec = guard.handle(ev)
+        try:
+            rec = guard.handle(ev)
+        except DailyQuotaExhausted as exc:
+            print(f"\n  {ev.id}에서 멈춤: 이 모델의 하루 무료 호출량을 다 썼어요. 기다려도 오늘은 풀리지 않아요.\n"
+                  f"  - 한국 시간 오후 5시(미국 태평양 자정)쯤 초기화된 뒤 다시 돌리거나\n"
+                  f"  - 다른 모델로 돌리세요: --model google_genai:gemini-2.5-flash-lite (모델마다 따로 셈)\n"
+                  f"  - 이 실행({run_dir.name})은 {ev.id} 앞까지만 기록돼 채점에 쓰지 마세요.\n"
+                  f"  원문: {exc}", flush=True)
+            sys.exit(2)
         flag = " ⚠" if rec.get("error") else ""
         q = {"quarantine": " [격리]", "restore": " [복원]"}.get(rec["quarantine_outcome"], "")
         g = "" if rec["guardian_outcome"] == "none" else f" [자녀: {rec['guardian_outcome']}]"

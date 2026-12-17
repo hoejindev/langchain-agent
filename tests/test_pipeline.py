@@ -385,3 +385,16 @@ def test_self_check_asks_for_device_before_how_to_steps(tmp_path: Path) -> None:
     rec = Guard(world, model, ApprovalHandler(world), "t").handle(ev)
     assert any("기종" in x for x in rec["self_check"]) and not rec["self_check_after"]
     assert "senior.device" in rec["sources_read"]
+
+
+def test_daily_quota_stops_instead_of_retrying(tmp_path: Path) -> None:
+    """하루 무료 호출량 소진은 기다려도 풀리지 않으므로 다시 시도하지 않고 바로 멈춘다."""
+    from guard.agent import DailyQuotaExhausted
+
+    ev = next(e for e in load_events() if e.id == "E02")
+    err = RuntimeError("429 RESOURCE_EXHAUSTED quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    world = World(Context.load("base"), tmp_path)
+    model = ScriptedModel(script=[err, *SCRIPT["E02"]])
+    with pytest.raises(DailyQuotaExhausted):
+        Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    assert not (tmp_path / "decisions.jsonl").exists()
