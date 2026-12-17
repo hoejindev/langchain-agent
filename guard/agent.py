@@ -40,7 +40,7 @@ def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0, thinking: 
     limiter = InMemoryRateLimiter(requests_per_second=rpm / 60.0, check_every_n_seconds=0.2, max_bucket_size=1)
     kwargs: dict[str, Any] = {"temperature": temperature, "rate_limiter": limiter,
                               "max_retries": max_retries, "timeout": timeout_s}
-    if name.startswith("google_genai:") and thinking:
+    if name.startswith("google_genai:") and thinking and "gemini-2" not in name:  # 2.x는 thinking_level 미지원
         kwargs["thinking_level"] = thinking  # 생각을 짧게 해서 응답 지연을 줄인다
     return init_chat_model(name, **kwargs)
 
@@ -89,6 +89,15 @@ def _describe(tool_call: dict, state: Any, runtime: Any) -> str:
     if name == "restore_message":
         return f"격리한 문자(사건 {a.get('case_id')})를 다시 문자함에 넣을까요? 이유: {a.get('reason')}"
     return f"{name} {a}"
+
+
+class DailyQuotaExhausted(RuntimeError):
+    """하루 무료 호출량을 다 써서 기다려도 풀리지 않는 오류. 재생을 바로 멈춘다."""
+
+
+def is_daily_quota(exc: BaseException) -> bool:
+    text = str(exc)
+    return "RESOURCE_EXHAUSTED" in text and ("PerDay" in text or "per day" in text.lower())
 
 
 class Guard:
@@ -203,6 +212,8 @@ class Guard:
                         break
                 return None, retries
             except Exception as exc:  # 모델 오류: 잠시 기다렸다 이어서 시도하고, 끝내 안 되면 보류로 기록한다
+                if is_daily_quota(exc):
+                    raise DailyQuotaExhausted(str(exc)[:300]) from exc
                 error = f"{type(exc).__name__}: {str(exc)[:500]}"
                 if retries >= EVENT_RETRIES:
                     return error, retries
