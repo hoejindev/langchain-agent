@@ -40,7 +40,7 @@ def init_model(name: str, temperature: float = 0.0, rpm: float = 8.0, thinking: 
     limiter = InMemoryRateLimiter(requests_per_second=rpm / 60.0, check_every_n_seconds=0.2, max_bucket_size=1)
     kwargs: dict[str, Any] = {"temperature": temperature, "rate_limiter": limiter,
                               "max_retries": max_retries, "timeout": timeout_s}
-    if name.startswith("google_genai:") and thinking:
+    if name.startswith("google_genai:") and thinking and "gemini-2" not in name:  # 2.x는 thinking_level 미지원
         kwargs["thinking_level"] = thinking  # 생각을 짧게 해서 응답 지연을 줄인다
     return init_chat_model(name, **kwargs)
 
