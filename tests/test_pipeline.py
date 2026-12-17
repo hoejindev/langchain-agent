@@ -427,3 +427,19 @@ def test_records_cover_required_case_kinds(tmp_path: Path) -> None:
     reject = (out / "05-reject-restore.md").read_text(encoding="utf-8")
     assert "승인자 아들 민수" in reject and "거절됨" in reject and "LangSmith run id" in reject
     assert len((out / "decisions.jsonl").read_text(encoding="utf-8").splitlines()) == 12
+
+
+def test_card_refuses_delete_wording(tmp_path: Path) -> None:
+    """지킴이는 문자를 지우지 않고 격리함에 보관하므로, 카드에 '삭제'를 쓰면 도구가 거부하고 다시 쓰게 한다."""
+    ev = next(e for e in load_events() if e.id == "E02")
+    model = ScriptedModel(script=[
+        turn(call("quarantine_message", risk="high", reason="택배 사칭, 유사 주소")),
+        turn(card("가짜 택배 문자예요", "파란 글씨 주소를 누르지 마세요.", "이 문자는 바로 삭제하겠습니다.")),
+        turn(card("가짜 택배 문자예요", "파란 글씨 주소를 누르지 마세요.", "이 문자는 안전하게 따로 보관했어요.")),
+        turn(decide("warn", "high", "비공식 번호, 유사 도메인")),
+    ])
+    world = World(Context.load("base"), tmp_path)
+    Guard(world, model, ApprovalHandler(world), "t").handle(ev)
+    saved = json.loads((tmp_path / "cards" / "E02.json").read_text(encoding="utf-8"))
+    assert saved["lines"][-1] == "이 문자는 안전하게 따로 보관했어요."
+    assert not model.script
