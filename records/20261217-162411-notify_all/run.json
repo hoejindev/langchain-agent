@@ -1,0 +1,27 @@
+{
+  "run_id": "20261217-162411-notify_all",
+  "profile": "notify_all",
+  "model": "google_genai:gemini-3.1-flash-lite",
+  "events": [
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05",
+    "E06",
+    "E07",
+    "E08",
+    "E09",
+    "E10",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "E15",
+    "E16",
+    "E17",
+    "E18"
+  ],
+  "started_at": "2026-12-17T16:24:12",
+  "langsmith_project": "senior-phone-guard"
+}
