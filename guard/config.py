@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 RUNS = ROOT / "runs"
 
-DEFAULT_MODEL = "google_genai:gemini-flash-latest"
+DEFAULT_MODEL = "google_genai:gemini-3.1-flash-lite"
 
 
 def load_env() -> None:

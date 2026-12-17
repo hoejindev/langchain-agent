@@ -28,15 +28,37 @@ cp .env.example .env        # GOOGLE_API_KEY(필수), LANGSMITH_API_KEY(선택)�
 ```bash
 python -m guard.replay --profile base          # 시나리오 18건 재생
 python score.py runs/latest                    # 정답지와 비교
-python -m guard.records runs/latest            # 제출용 핵심 실행 기록 → records/<run_id>/
+python -m guard.records runs/latest            # 제출용 핵심 실행 기록 → records/<run_id>/ (notify_all이면 개인화 사례만)
 ```
 
 - 결과는 `runs/<시각>-<프로필>/`에 남는다. `cards.html`을 브라우저로 열면 들어온 문자, 어머님 화면의 카드, 처리 기록이 한 줄씩 보인다.
 - `--profile notify_all`: 개인화 변형 (자녀가 medium 위험도 즉시 알림을 원할 때)
 - `--events E01,E02,E03`: 일부 이벤트만 재생
 - `--interactive`: 승인 요청을 `approvals.json` 대신 터미널에서 직접 답한다 (시연용)
-- 모델은 `.env`의 `GUARD_MODEL`로 바꾼다 (기본 `google_genai:gemini-flash-latest`). 무료 등급 한도에 맞춰 `GUARD_RPM`으로 분당 호출 수를 제한한다.
+- 모델은 `.env`의 `GUARD_MODEL`로 바꾼다 (기본 `google_genai:gemini-3.1-flash-lite`). 무료 등급 한도에 맞춰 `GUARD_RPM`으로 분당 호출 수를 제한한다.
 - 키 없이 배관만 확인하려면 `pytest`를 실행한다. 대본 모델로 18건을 돌려 도구, 승인 중단·재개, 관문, 채점이 맞물리는지 본다.
+
+## 심사용 재현
+
+전체 18건을 돌리지 않아도 핵심 장면을 묶음별로 다시 볼 수 있다. 앞 이벤트가 만든 사건을 뒤 이벤트가 이어받으므로 묶음 단위로 돌린다. 각 묶음은 그 이벤트만 넣어도 정답과 같게 처리되는지 테스트(`test_review_scenes_reproduce_alone`)로 확인했다.
+
+| 장면 | 명령 | 기대 결과 | 심사 기준 |
+|---|---|---|---|
+| 행동 | `--events E01,E02,E03` | E02: 경고·high, 즉시 격리, 어르신 승인 뒤 아들에게 알림 · E03: 같은 사기 문자 재발송, 관문이 모델 없이 격리하고 침묵 | 판단 정확성, 작업 완수 |
+| 가족 확인 | `--events E04,E05` | E04: 가족 확인·high, 격리, 진짜 민수 번호로 확인 문자 · E05: 민수의 답장이 사건에 연결돼 사건 종료 | 판단 정확성 |
+| 정정·중복 | `--events E09,E10` | E09: 정정, 어르신 승인 뒤 달력 17일 10시 → 18일 14시 · E10: 같은 안내 재발송, 관문이 침묵 | 판단 정확성 |
+| 보류 | `--events E06,E07` | E06: 경고·medium, 아들 정책대로 저녁 요약에 보류 · E07: 요약을 승인 뒤 전송 | 개인화 |
+| 거절 | `--events E13,E18` | E13: 경고·high, 격리, 아들 알림은 어르신이 거절 · E18: 복원 요청을 아들이 거절, 격리 유지 | 통제·추적 |
+| 개인화 | `--profile notify_all --events E06,E07,E16` | 아들이 medium도 즉시 알림을 원하면 E06·E16은 승인 뒤 즉시 알림, E07은 보류 항목이 없어 침묵 | 개인화 |
+
+```bash
+python -m guard.replay --profile base --events E09,E10   # 예: 정정·중복 장면
+python score.py runs/latest                              # 돌린 이벤트만 채점
+```
+
+- 승인 응답은 `data/scenario/approvals.json`에 적힌 대로 자동으로 들어간다. `--interactive`를 붙이면 직접 승인·거절할 수 있다.
+- 모델 호출은 전체 18건에 70~100번쯤 든다(관문이 처리하는 이벤트는 0번). 무료 등급은 모델당 하루 500번이라 묶음별 재현은 물론 전체 재생도 충분하다.
+- 우리가 돌린 전체 결과는 `records/`에 있다. 이벤트마다 읽은 자료, 부른 도구, 승인자와 거절 사유, 카드, LangSmith run id를 적었다.
 
 ## 구조
 
@@ -64,7 +86,7 @@ python -m guard.records runs/latest            # 제출용 핵심 실행 기록 
 | `guard/approvals.py` | 승인 처리기. 자녀 알림 정책 검사, 복원 승인자(medium→어머님, high→민수) 결정 |
 | `guard/store.py` | 자료 로딩, 사건 저장소, 문자함·격리함, 결정 로그, 안전망 |
 | `guard/render.py` | `cards.html` (어머님 화면 카드) |
-| `guard/records.py` | 제출용 핵심 실행 기록. 실행 폴더에서 사례 6건(행동·확인·정정·보류·승인 거절·침묵)을 뽑아 문서로 정리 |
+| `guard/records.py` | 제출용 핵심 실행 기록. 실행 폴더에서 사례 6건(행동·확인·정정·보류·승인 거절·침묵)을 뽑아 문서로 정리. 개인화 변형(notify_all)은 달라지는 E06·E07·E16만 |
 | `score.py` | 채점기. 판단·위험도·자녀 알림·원문 처리·필수 자료·카드·요약·달력을 정답지와 비교 |
 
 실행 폴더 안에는 `decisions.jsonl`(이벤트별 입력, 읽은 자료, 요청·승인·실행한 행동, 최종 판단, 이유), `cases.json`, `state.json`, `inbox/`, `quarantine/`, `cards/`, `outbox/`, `cards.html`, `score.md`가 생긴다.
@@ -95,4 +117,5 @@ data/                       시나리오 데이터 (자세한 설명은 data/REA
 - [x] Gemini로 실제 재생, 프롬프트 다듬기 (기본 프로필 18/18, `gemini-3.1-flash-lite`)
 - [x] 실행 기록 도구와 사례 선별 (`guard/records.py`), Deep Agents 범위·한계 문서
 - [x] LangSmith 추적을 켠 실행 기록 6건 (`records/20261217-153635-base/`)
-- [ ] 설명서 10쪽, 3분 영상
+- [x] 설명서 10쪽, 3분 영상 시나리오
+- [ ] 3분 영상 촬영
