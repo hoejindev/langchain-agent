@@ -429,6 +429,19 @@ def test_records_cover_required_case_kinds(tmp_path: Path) -> None:
     assert len((out / "decisions.jsonl").read_text(encoding="utf-8").splitlines()) == 12
 
 
+def test_variant_records_show_personalization(tmp_path: Path) -> None:
+    """개인화 변형의 실행 기록은 기본 프로필용 사례가 아니라, 달라지는 세 이벤트만 담는다."""
+    from guard.records import build
+
+    run_dir, _ = _replay(tmp_path / "run", "notify_all", VARIANT)
+    score.main(["score.py", str(run_dir)])
+    out = build(run_dir, tmp_path / "records")
+    assert sorted(p.name for p in out.glob("0*.md")) == ["01-personalization.md"]
+    assert "| 개인화 |" in (out / "README.md").read_text(encoding="utf-8")
+    assert [json.loads(x)["event_id"] for x in (out / "decisions.jsonl").read_text(encoding="utf-8").splitlines()] == [
+        "E06", "E07", "E16"]
+
+
 def test_card_refuses_delete_wording(tmp_path: Path) -> None:
     """지킴이는 문자를 지우지 않고 격리함에 보관하므로, 카드에 '삭제'를 쓰면 도구가 거부하고 다시 쓰게 한다."""
     ev = next(e for e in load_events() if e.id == "E02")

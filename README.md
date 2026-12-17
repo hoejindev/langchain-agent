@@ -28,7 +28,7 @@ cp .env.example .env        # GOOGLE_API_KEY(필수), LANGSMITH_API_KEY(선택)�
 ```bash
 python -m guard.replay --profile base          # 시나리오 18건 재생
 python score.py runs/latest                    # 정답지와 비교
-python -m guard.records runs/latest            # 제출용 핵심 실행 기록 → records/<run_id>/
+python -m guard.records runs/latest            # 제출용 핵심 실행 기록 → records/<run_id>/ (notify_all이면 개인화 사례만)
 ```
 
 - 결과는 `runs/<시각>-<프로필>/`에 남는다. `cards.html`을 브라우저로 열면 들어온 문자, 어머님 화면의 카드, 처리 기록이 한 줄씩 보인다.
@@ -86,7 +86,7 @@ python score.py runs/latest                              # 돌린 이벤트만 �
 | `guard/approvals.py` | 승인 처리기. 자녀 알림 정책 검사, 복원 승인자(medium→어머님, high→민수) 결정 |
 | `guard/store.py` | 자료 로딩, 사건 저장소, 문자함·격리함, 결정 로그, 안전망 |
 | `guard/render.py` | `cards.html` (어머님 화면 카드) |
-| `guard/records.py` | 제출용 핵심 실행 기록. 실행 폴더에서 사례 6건(행동·확인·정정·보류·승인 거절·침묵)을 뽑아 문서로 정리 |
+| `guard/records.py` | 제출용 핵심 실행 기록. 실행 폴더에서 사례 6건(행동·확인·정정·보류·승인 거절·침묵)을 뽑아 문서로 정리. 개인화 변형(notify_all)은 달라지는 E06·E07·E16만 |
 | `score.py` | 채점기. 판단·위험도·자녀 알림·원문 처리·필수 자료·카드·요약·달력을 정답지와 비교 |
 
 실행 폴더 안에는 `decisions.jsonl`(이벤트별 입력, 읽은 자료, 요청·승인·실행한 행동, 최종 판단, 이유), `cases.json`, `state.json`, `inbox/`, `quarantine/`, `cards/`, `outbox/`, `cards.html`, `score.md`가 생긴다.

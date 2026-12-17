@@ -26,6 +26,14 @@ python score.py runs/latest
 python -m guard.records runs/latest
 ```
 
+개인화 변형도 같은 방법으로 남긴다. `--profile notify_all`로 돌린 실행에서는 기본 프로필과 처리가 달라지는 E06·E07·E16만 `01-personalization.md` 한 건으로 정리한다.
+
+```bash
+python -m guard.replay --profile notify_all --model google_genai:gemini-3.1-flash-lite
+python score.py runs/latest
+python -m guard.records runs/latest
+```
+
 각 폴더에는 다음이 들어간다.
 
 - `README.md`: 사례 목록과 정답 일치 여부

@@ -44,6 +44,17 @@ CASES: list[dict] = [
      "why": "알림 기준(10만 원) 미만의 거래 은행 결제와, 어르신이 대상이 아닌 지원 안내는 카드를 보내지 않는다."},
 ]
 
+# 개인화 변형(notify_all)은 기본 프로필과 달라지는 세 이벤트만 기록한다.
+VARIANT_CASES: dict[str, list[dict]] = {
+    "notify_all": [
+        {"key": "01-personalization", "kind": "개인화",
+         "title": "아들이 medium도 즉시 알림을 원할 때: 같은 문자가 다르게 처리됨",
+         "events": ["E06", "E07", "E16"],
+         "why": "아들 민수의 알림 정책만 바꿨다(medium: 저녁 요약 → 즉시). 기본 프로필에서는 E06·E16을 저녁 요약으로 "
+                "보류하고 E07에 모아 보냈지만, 이 프로필에서는 E06·E16을 승인 뒤 바로 알리고 E07은 보낼 것이 없어 침묵한다."},
+    ],
+}
+
 STATUS_KO = {"executed": "실행됨", "approved": "승인됨", "rejected": "거절됨", "no_response": "응답 없음",
              "rejected_by_policy": "정책상 막힘", "refused": "도구가 거부", "failed": "실패"}
 APPROVER_KO = {"senior": "어르신", "g_minsu": "아들 민수", "g_jieun": "딸 지은", None: "승인 불필요"}
@@ -160,7 +171,7 @@ def build(run_dir: Path, out_root: Path) -> Path:
         "|---|---|---|---|---|---|",
     ]
     picked: list[dict] = []
-    for i, c in enumerate(CASES, 1):
+    for i, c in enumerate(VARIANT_CASES.get(run.get("profile", "base"), CASES), 1):
         rows = [recs[e] for e in c["events"] if e in recs]
         if not rows:
             continue
