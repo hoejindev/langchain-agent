@@ -87,7 +87,8 @@ def make_read_tools(world: World) -> list[BaseTool]:
             findings.append(f"공식 기관 주소와 철자가 비슷한 가짜 주소 의심 ({', '.join(lookalike)})")
         verdict = "official" if owner and not findings else ("dangerous" if findings else "unknown")
         if verdict == "official":
-            findings.append("도메인은 공식이지만, 발신 번호가 그 기관의 공식 번호인지 lookup_sender로 따로 확인해야 함")
+            findings.append("도메인은 공식이라 링크 자체는 피해 통로가 아님. 발신 번호가 그 기관의 공식 번호인지 "
+                            "lookup_sender로 따로 확인하고, 확인되지 않으면 위험도는 medium")
         world.record_read("check_link", {"url": url}, ["link_rules", "known_senders"])
         return dumps({
             "url": url,
@@ -231,12 +232,14 @@ def _assess_sender(r: dict) -> str:
     if r.get("number_matches_claimed_family") is False:
         return "가족 이름을 쓰지만 등록된 가족 번호가 아님 → 가족 사칭 의심"
     if r.get("number_matches_claimed_org") is False:
-        return "기관을 자칭하지만 그 기관의 공식 번호가 아님 → 사칭 가능성 (링크 점검 결과와 요구 내용으로 위험도 판단)"
+        return ("기관을 자칭하지만 그 기관의 공식 번호가 아님 → 사칭 가능성. 링크가 dangerous이거나 송금·개인정보를 요구하면 "
+                "high, 링크가 없거나 공식 도메인이면 medium")
     if r.get("saved_contact"):
         return f"저장된 연락처({r['saved_contact']['name']})의 번호 → 확인된 발신처"
     if r.get("official_sender") or r.get("is_my_bank"):
         return "공식 발신처 명부(또는 거래 은행)의 번호 → 확인된 발신처"
-    return "저장된 연락처도 공식 번호도 아님 → 확인할 수 없는 발신처"
+    return ("저장된 연락처도 공식 번호도 아님 → 확인할 수 없는 발신처. 링크가 dangerous이거나 송금·개인정보를 요구하면 "
+            "high, 링크가 없거나 공식 도메인이면 medium")
 
 
 def _similar(target: str, host: str) -> bool:
