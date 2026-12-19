@@ -481,3 +481,14 @@ def test_review_scenes_reproduce_alone(tmp_path: Path, profile: str, ids: list[s
     exp = score.expected_for(profile)
     failed = {r["event_id"]: s["notes"] for r in recs if not (s := score.score_record(r, exp[r["event_id"]]))["pass"]}
     assert not failed, failed
+
+
+def test_latest_marker_used_when_symlink_missing(tmp_path: Path) -> None:
+    """심볼릭 링크를 못 만드는 Windows에서는 runs/LATEST 파일로 마지막 실행을 찾는다."""
+    from guard import config
+
+    run = tmp_path / "20261219-000000-base"
+    run.mkdir()
+    (tmp_path / "LATEST").write_text(str(run), encoding="utf-8")
+    assert config.run_dir(tmp_path / "latest") == run.resolve()
+    assert config.run_dir(run) == run.resolve()

@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("run_dir", help="runs/<run_id> 또는 runs/latest")
     p.add_argument("--out", default=str(config.ROOT / "records"), help="기록을 쓸 폴더 (기본 records/)")
     args = p.parse_args(argv)
-    run_dir = Path(args.run_dir).resolve()
+    run_dir = config.run_dir(args.run_dir)
     if not (run_dir / "decisions.jsonl").exists():
         print(f"{run_dir}에 decisions.jsonl이 없어요. 먼저 python -m guard.replay로 실행하세요.", file=sys.stderr)
         return 2
