@@ -4,6 +4,10 @@
 
 어르신 휴대폰에 문자가 오면 **자녀 대신 판단해 주는 Deep Agent**다. 주문 내역, 거래 은행, 가족 연락처, 달력, 지원금 자격 같은 생활 정보와 대조해 판단하고, 어르신께는 큰 글씨로 다음 행동을 안내하며, 자녀에게는 꼭 필요할 때만 알린다.
 
+## 제출 자료
+
+**팀명** mcea. 대회 제출물(10쪽 설명서, 핵심 실행 기록, Deep Agents 범위·한계 등)은 [`submissions/langchain-personal-agent-2026/`](submissions/langchain-personal-agent-2026/README.md)에 모아 두었다. 키 없이 바로 돌려 보려면 `python -m guard.replay --model scripted`를 쓴다.
+
 ## 핵심 동작
 
 | 판단 | 언제 | 하는 일 |
@@ -36,6 +40,7 @@ python -m guard.records runs/latest            # 제출용 핵심 실행 기록 
 - 결과는 `runs/<시각>-<프로필>/`에 남는다. `cards.html`을 브라우저로 열면 들어온 문자, 어머님 화면의 카드, 처리 기록이 한 줄씩 보인다.
 - `--profile notify_all`: 개인화 변형 (자녀가 medium 위험도 즉시 알림을 원할 때)
 - `--events E01,E02,E03`: 일부 이벤트만 재생
+- `--model scripted`: API 키 없이 미리 적은 대본으로 재생한다. 배관과 화면 확인용이고, 실제 판단 결과는 `records/`에 있다
 - `--interactive`: 승인 요청을 `approvals.json` 대신 터미널에서 직접 답한다 (시연용)
 - 모델은 `.env`의 `GUARD_MODEL`로 바꾼다 (기본 `google_genai:gemini-3.1-flash-lite`). 무료 등급 한도에 맞춰 `GUARD_RPM`으로 분당 호출 수를 제한한다.
 - 키 없이 배관만 확인하려면 `pytest`를 실행한다. 대본 모델로 18건을 돌려 도구, 승인 중단·재개, 관문, 채점이 맞물리는지 본다.
@@ -115,6 +120,7 @@ python score.py runs/latest                              # 돌린 이벤트만 �
 | `guard/store.py` | 자료 로딩, 사건 저장소, 문자함·격리함, 결정 로그, 안전망 |
 | `guard/render.py` | `cards.html` (어머님 화면 카드) |
 | `guard/records.py` | 제출용 핵심 실행 기록. 실행 폴더에서 사례 6건(행동·확인·정정·보류·승인 거절·침묵)을 뽑아 문서로 정리. 개인화 변형(notify_all)은 달라지는 E06·E07·E16만 |
+| `guard/scripted.py` | 대본 모델과 대본. 테스트와 키 없는 재생(`--model scripted`)에 쓴다 |
 | `score.py` | 채점기. 판단·위험도·자녀 알림·원문 처리·필수 자료·카드·요약·달력을 정답지와 비교 |
 
 실행 폴더 안에는 `decisions.jsonl`(이벤트별 입력, 읽은 자료, 요청·승인·실행한 행동, 최종 판단, 이유), `cases.json`, `state.json`, `inbox/`, `quarantine/`, `cards/`, `outbox/`, `cards.html`, `score.md`가 생긴다.
@@ -124,6 +130,7 @@ python score.py runs/latest                              # 돌린 이벤트만 �
 ```
 guard/                      에이전트 코드
 tests/                      대본 모델로 하는 배관 테스트
+submissions/                대회 제출 자료 (설명서 PDF, 제출물 안내)
 score.py                    채점기
 docs/
   architecture-design.pdf   구조 설계서 (구조도, 순서도, 시퀀스, 상태도, 도구, 데이터 모델, 역할 구분 부록)
@@ -146,5 +153,5 @@ data/                       시나리오 데이터 (자세한 설명은 data/REA
 - [x] 실행 기록 도구와 사례 선별 (`guard/records.py`), Deep Agents 범위·한계 문서
 - [x] LangSmith 추적을 켠 실행 기록 6건 (`records/20261217-153635-base/`, 18/18)
 - [x] 개인화 변형 실측 18/18, 달라진 3건 기록 (`records/20261217-162411-notify_all/`)
-- [x] 설명서 10쪽, 3분 영상 시나리오
-- [ ] 3분 영상 촬영
+- [x] 설명서 10쪽 (`submissions/langchain-personal-agent-2026/description.pdf`)
+- [x] 3분 영상
