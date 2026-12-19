@@ -12,6 +12,20 @@ RUNS = ROOT / "runs"
 DEFAULT_MODEL = "google_genai:gemini-3.1-flash-lite"
 
 
+def run_dir(arg: str | Path) -> Path:
+    """명령줄의 실행 폴더 인자를 실제 경로로 바꾼다.
+
+    runs/latest는 보통 마지막 실행을 가리키는 심볼릭 링크다. 링크를 만들 수 없는 Windows에서는
+    replay가 runs/LATEST 파일에 마지막 실행 경로를 적어 두므로, 그 파일을 읽어 찾는다.
+    """
+    p = Path(arg)
+    if p.name == "latest" and not p.exists():
+        marker = p.parent / "LATEST"
+        if marker.exists():
+            return Path(marker.read_text(encoding="utf-8").strip()).resolve()
+    return p.resolve()
+
+
 def load_env() -> None:
     """프로젝트 루트의 .env를 읽는다. 이미 설정된 환경 변수는 덮어쓰지 않는다."""
     try:

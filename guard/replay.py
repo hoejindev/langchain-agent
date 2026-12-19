@@ -100,6 +100,7 @@ def _tracing_on() -> bool:
 
 def _point_latest(run_dir: Path) -> None:
     latest = config.RUNS / "latest"
+    (config.RUNS / "LATEST").unlink(missing_ok=True)
     try:
         if latest.is_symlink() or latest.exists():
             latest.unlink()

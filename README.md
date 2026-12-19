@@ -19,6 +19,8 @@
 
 ## 실행 방법
 
+Python 3.12에서 개발하고 확인했다. 아래는 macOS·Linux 기준이고, Windows는 [바로 아래 절](#windows에서-실행)을 따른다.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -37,6 +39,32 @@ python -m guard.records runs/latest            # 제출용 핵심 실행 기록 
 - `--interactive`: 승인 요청을 `approvals.json` 대신 터미널에서 직접 답한다 (시연용)
 - 모델은 `.env`의 `GUARD_MODEL`로 바꾼다 (기본 `google_genai:gemini-3.1-flash-lite`). 무료 등급 한도에 맞춰 `GUARD_RPM`으로 분당 호출 수를 제한한다.
 - 키 없이 배관만 확인하려면 `pytest`를 실행한다. 대본 모델로 18건을 돌려 도구, 승인 중단·재개, 관문, 채점이 맞물리는지 본다.
+- ROS처럼 `PYTHONPATH`를 바꿔 두는 환경에서는 다른 패키지가 섞여 `pytest`가 실패할 수 있다. 명령 앞에 `PYTHONPATH=`를 붙여 비우고 실행한다 (예: `PYTHONPATH= python -m pytest -q`).
+
+### Windows에서 실행
+
+PowerShell 기준이다. [python.org](https://www.python.org/downloads/)에서 Python 3.12를 설치할 때 "Add python.exe to PATH"를 켠다.
+
+```powershell
+git clone https://github.com/hoejindev/langchain-agent.git
+cd langchain-agent
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env      # 메모장으로 .env를 열어 GOOGLE_API_KEY(필수), LANGSMITH_API_KEY(선택)를 채운다
+```
+
+```powershell
+python -m guard.replay --profile base
+python score.py runs\latest
+python -m guard.records runs\latest
+start runs\latest\cards.html   # 링크가 없으면 runs 아래 가장 최근 폴더의 cards.html을 연다
+```
+
+- `Activate.ps1`이 "스크립트를 실행할 수 없습니다"로 막히면, 그 창에서만 허용하고 다시 실행한다: `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`
+- 명령 프롬프트(cmd)에서는 `.venv\Scripts\activate.bat`으로 가상 환경을 켠다.
+- Windows는 개발자 모드가 아니면 심볼릭 링크를 만들 수 없다. 그때는 `runs\latest` 대신 `runs\LATEST` 파일에 마지막 실행 경로가 적히고, `score.py`와 `guard.records`는 `runs\latest`를 그대로 넘겨도 그 파일을 읽어 찾는다.
+- 다른 옵션(`--profile`, `--events`, `--interactive`)과 `pytest`는 위와 같다. Windows에서는 `PYTHONPATH=`를 붙이지 않는다.
 
 ## 심사용 재현
 

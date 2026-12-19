@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+from guard import config
+
 ROOT = Path(__file__).resolve().parent
 EXPECTED = ROOT / "data" / "scenario" / "expected.json"
 FIELDS = ("decision", "risk", "guardian", "quarantine")
@@ -94,7 +96,7 @@ def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
         return 2
-    run_dir = Path(argv[1]).resolve()
+    run_dir = config.run_dir(argv[1])
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     exp = expected_for(run.get("profile", "base"))
     recs = [json.loads(x) for x in (run_dir / "decisions.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
