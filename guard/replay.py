@@ -26,13 +26,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--profile", default="base", help="base 또는 notify_all")
     p.add_argument("--events", default="", help="재생할 이벤트 ID (쉼표로 구분). 비우면 전체")
     p.add_argument("--interactive", action="store_true", help="승인을 터미널에서 직접 입력")
-    p.add_argument("--model", default=None, help="모델 (기본: .env의 GUARD_MODEL)")
+    p.add_argument("--model", default=None,
+                   help="모델 (기본: .env의 GUARD_MODEL). scripted면 API 키 없이 미리 적은 대본으로 재생")
     p.add_argument("--run-id", default=None)
     p.add_argument("--quiet", action="store_true", help="모델 호출 진행 상황을 숨김")
     args = p.parse_args(argv)
 
     config.load_env()
     model_name = args.model or config.model_name()
+    scripted = model_name == "scripted"
     if model_name.startswith("google_genai:") and not os.getenv("GOOGLE_API_KEY"):
         print("GOOGLE_API_KEY가 없어요. .env.example을 .env로 복사하고 키를 넣어 주세요.", file=sys.stderr)
         return 2
@@ -51,13 +53,21 @@ def main(argv: list[str] | None = None) -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     ctx = Context.load(args.profile)
     world = World(ctx, run_dir)
-    model = init_model(model_name, config.temperature(), config.requests_per_minute(),
-                       thinking=config.thinking_level(), timeout_s=config.timeout_seconds())
+    wanted = {e.strip() for e in args.events.split(",") if e.strip()}
+    events = [e for e in load_events() if not wanted or e.id in wanted]
+    if scripted:
+        from .scripted import SCRIPTS, ScriptedModel, script_for
+        if args.profile not in SCRIPTS:
+            print(f"대본이 있는 프로필은 {', '.join(SCRIPTS)}뿐이에요.", file=sys.stderr)
+            return 2
+        print("대본 재생: 모델 판단 대신 미리 적은 대본을 씁니다 (API 키 불필요). 실제 판단 결과는 records/를 보세요.")
+        model = ScriptedModel(script=script_for(args.profile, [e.id for e in events]))
+    else:
+        model = init_model(model_name, config.temperature(), config.requests_per_minute(),
+                           thinking=config.thinking_level(), timeout_s=config.timeout_seconds())
     guard = Guard(world, model, ApprovalHandler(world, "interactive" if args.interactive else "replay"), run_id,
                   verbose=not args.quiet)
 
-    wanted = {e.strip() for e in args.events.split(",") if e.strip()}
-    events = [e for e in load_events() if not wanted or e.id in wanted]
     write_json(run_dir / "run.json", {
         "run_id": run_id, "profile": args.profile, "model": model_name,
         "events": [e.id for e in events], "started_at": datetime.now().isoformat(timespec="seconds"),
